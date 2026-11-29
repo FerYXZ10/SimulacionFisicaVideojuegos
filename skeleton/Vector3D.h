@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
 #include <PxPhysicsAPI.h>
-#include <stdexcept>
+#include <cassert>
 
 class Vector3D
 {
@@ -13,6 +13,7 @@ public:
 
 	float magnitude() const noexcept;
 	Vector3D& normalize() noexcept;
+	Vector3D normalized() const noexcept;
 
 	float dot(const Vector3D& v) const noexcept;
 	Vector3D cross(const Vector3D& v) const noexcept;
@@ -24,15 +25,15 @@ public:
 		return *this;
 	}
 
-	Vector3D operator +(const Vector3D& v) const noexcept{
+	Vector3D operator +(const Vector3D& v) const noexcept {
 		return Vector3D(x + v.x, y + v.y, z + v.z);
 	}
 
-	Vector3D operator -(const Vector3D& v) const noexcept{
+	Vector3D operator -(const Vector3D& v) const noexcept {
 		return Vector3D(x - v.x, y - v.y, z - v.z);
 	}
 
-	Vector3D operator *(float f) const noexcept{
+	Vector3D operator *(float f) const noexcept {
 		return Vector3D(x * f, y * f, z * f);
 	}
 
@@ -40,41 +41,51 @@ public:
 		return Vector3D(v.x * f, v.y * f, v.z * f);
 	}
 
-	Vector3D operator /(float f) const {
-		if (f == 0) throw std::domain_error("Division by zero in Vector3D operator /");
+	Vector3D operator /(float f) const noexcept {
+		assert(f != 0.0f && "Division by zero in Vector3D operator /");
+		if (f == 0.0f) {
+			return Vector3D();
+		}
 
 		return Vector3D(x / f, y / f, z / f);
 	}
 
-	Vector3D operator /(const Vector3D& v) const {
-		if (v.x == 0 || v.y == 0 || v.z == 0) throw std::domain_error("Division by zero in Vector3D operator /");
+	Vector3D operator /(const Vector3D& v) const noexcept {
+		assert(v.x != 0.0f && v.y != 0.0f && v.z != 0.0f && "Division by zero in Vector3D operator /");
+		if (v.x == 0.0f || v.y == 0.0f || v.z == 0.0f) {
+			return Vector3D();
+		}
 
 		return Vector3D(x / v.x, y / v.y, z / v.z);
 	}
 
-	Vector3D operator +=(const Vector3D& v) noexcept {
+	Vector3D& operator +=(const Vector3D& v) noexcept {
 		x += v.x;
 		y += v.y;
 		z += v.z;
 		return *this;
 	}
 
-	Vector3D operator -=(const Vector3D& v) noexcept {
+	Vector3D& operator -=(const Vector3D& v) noexcept {
 		x -= v.x;
 		y -= v.y;
 		z -= v.z;
 		return *this;
 	}
 
-	Vector3D operator *=(float f) noexcept {
+	Vector3D& operator *=(float f) noexcept {
 		x *= f;
 		y *= f;
 		z *= f;
 		return *this;
 	}
 
-	Vector3D operator /=(float f) {
-		if (f == 0) throw std::domain_error("Division by zero in Vector3D operator /=");
+	Vector3D& operator /=(float f) noexcept {
+		assert(f != 0.0f && "Division by zero in Vector3D operator /=");
+		if (f == 0.0f) {
+			x = y = z = 0.0f;
+			return *this;
+		}
 
 		x /= f;
 		y /= f;

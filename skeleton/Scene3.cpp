@@ -1,4 +1,50 @@
-#include "Scene3.h"
+﻿#include "Scene3.h"
+#include "TextFormat.h"
+#include "PhysicsConstants.h"
+#include <array>
+
+namespace {
+	constexpr double IMPULSE_DURATION = 0.1;
+	const Vector3D SETUP_IMPULSE_FORCE(20.0f, -100.0f, 0.0f);
+	const Vector3D PAIR_IMPULSE_FORCE(100.0f, 0.0f, 0.0f);
+	const Vector3D CHAIN_IMPULSE_FORCE(0.0f, -100.0f, 50.0f);
+
+	constexpr float WIND_K1 = 0.5f;
+	constexpr float WIND_K2 = 0.0f;
+	const Vector3D WIND_CENTER(7.5f, 8.0f, 0.0f);
+	constexpr float WIND_RADIUS = 1000.0f;
+	constexpr float WIND_SPEED = 10.0f;
+	const std::array<Vector3D, 4> WIND_DIRECTIONS = {
+		Vector3D(-1.0f, 0.0f, 0.0f), Vector3D(1.0f, 0.0f, 0.0f), Vector3D(0.0f, 0.0f, -1.0f), Vector3D(0.0f, 0.0f, 1.0f)
+	};
+	const std::array<const char*, 4> WIND_DIRECTION_NAMES = { "-X", "+X", "-Z", "+Z" };
+
+	constexpr std::array<float, 7> SPRING_K_VALUES = {{ 5.0f, 10.0f, 20.0f, 50.0f, 100.0f, 300.0f, 600.0f }};
+	constexpr int INITIAL_ANCHORED_K_INDEX = 1;
+	constexpr int INITIAL_PAIR_K_INDEX = 2;
+	constexpr std::array<float, 3> SPACING_VALUES = {{ 0.5f, 1.0f, 2.0f }};
+	constexpr std::array<float, 3> REST_VALUES = {{ 1.0f, 0.5f, 0.1f }};
+	constexpr std::array<float, 5> CHAIN_K_VALUES = {{ 10.0f, 30.0f, 100.0f, 300.0f, 600.0f }};
+	constexpr std::array<float, 5> ZETA_VALUES = {{ 0.0f, 0.05f, 0.25f, 1.0f, 2.0f }};
+
+	template <typename Table>
+	int nextIndex(int index, const Table& table) noexcept {
+		return (index + 1) % static_cast<int>(table.size());
+	}
+
+	const char* dampingRegime(float zeta) noexcept {
+		if (zeta < 1e-4f) {
+			return "sin amort.";
+		}
+		if (zeta < 0.999f) {
+			return "sub";
+		}
+		if (zeta <= 1.001f) {
+			return "critico";
+		}
+		return "sobre";
+	}
+}
 
 Scene3::~Scene3() {
 	Scene3::cleanup();
@@ -9,23 +55,17 @@ void Scene3::init() {
 		return;
 	}
 
-	gravity = new GravityForceGenerator(Vector3D(0.0f, -9.81f, 0.0f));
+	gravity = std::make_unique<GravityForceGenerator>(Vector3D(0.0f, -EARTH_GRAVITY, 0.0f));
 
-	wind = new WindForceGenerator(Vector3D(-10.0f, 0.0f, 0.0f), 0.5f, 0.0f, Vector3D(7.5f, 8.0f, 0.0f), 1000.0f);
+	wind = std::make_unique<WindForceGenerator>(WIND_DIRECTIONS[windDirIndex] * WIND_SPEED, WIND_K1, WIND_K2, WIND_CENTER, WIND_RADIUS);
 
 	const Vector3D anchorP1 = Vector3D(-5.0f, 5.0f, 0.0f);
 	constexpr float restingL1 = 5.0f;
 
-	AnchoredSpringForceGenerator* anchoredSpring1 = new AnchoredSpringForceGenerator(
-		10.0f,
-		restingL1,
-		anchorP1,
-		0.8f,
-		Vector4(0.0f, 0.0f, 1.0f, 1.0f),
-		0.05f
-	);
-
-	Particle* particle1 = new Particle(
+	SpringSetup setup1;
+	setup1.kIndex = INITIAL_ANCHORED_K_INDEX;
+	const float k1 = SPRING_K_VALUES[setup1.kIndex];
+	setup1.particle = std::make_unique<Particle>(
 		anchorP1 + Vector3D(0.0f, -restingL1, 0.0f),
 		Vector3D(0.0f, 0.0f, 0.0f),
 		1.0f,
@@ -34,13 +74,27 @@ void Scene3::init() {
 		0.0,
 		1.5f
 	);
+	setup1.anchoredSpring = std::make_unique<AnchoredSpringForceGenerator>(
+		k1,
+		restingL1,
+		anchorP1,
+		setup1.particle.get(),
+		0.8f,
+		Vector4(0.0f, 0.0f, 1.0f, 1.0f),
+		ZETA_VALUES[setup1.zetaIndex]
+	);
+	setup1.initialPos = setup1.particle->getPosition();
 
-	setups.push_back({ anchoredSpring1, particle1 });
+	registry.add(setup1.particle.get(), gravity.get());
+	registry.add(setup1.particle.get(), setup1.anchoredSpring.get());
+	setups.push_back(std::move(setup1));
 
-	constexpr float k2 = 20.0f;
 	constexpr float restingL2 = 6.0f;
 
-	Particle* particleA = new Particle(
+	SpringPair pair1;
+	pair1.kIndex = INITIAL_PAIR_K_INDEX;
+	const float k2 = SPRING_K_VALUES[pair1.kIndex];
+	pair1.particleA = std::make_unique<Particle>(
 		Vector3D(5.0f, 8.0f, 0.0f),
 		Vector3D(0.0f, 0.0f, 0.0f),
 		1.0f,
@@ -49,9 +103,8 @@ void Scene3::init() {
 		0.0,
 		1.0f
 	);
-
-	Particle* particleB = new Particle(
-		Vector3D(10.0f, 8.0f, 0.0f),
+	pair1.particleB = std::make_unique<Particle>(
+		Vector3D(15.0f, 8.0f, 0.0f),
 		Vector3D(0.0f, 0.0f, 0.0f),
 		1.0f,
 		physx::PxSphereGeometry(1.0f),
@@ -60,95 +113,76 @@ void Scene3::init() {
 		3.0f
 	);
 
-	SpringForceGenerator* springA = new SpringForceGenerator(k2, restingL2, particleB);
-	SpringForceGenerator* springB = new SpringForceGenerator(k2, restingL2, particleA);
+	Particle* particleA = pair1.particleA.get();
+	Particle* particleB = pair1.particleB.get();
+	const float zeta2 = ZETA_VALUES[pair1.zetaIndex];
 
-	SpringForceGenerator* bandA = new ElasticBandForceGenerator(k2, restingL2, particleB);
-	SpringForceGenerator* bandB = new ElasticBandForceGenerator(k2, restingL2, particleA);
+	pair1.spring = std::make_unique<SpringForceGenerator>(k2, restingL2, particleA, particleB, zeta2);
+	pair1.band = std::make_unique<ElasticBandForceGenerator>(k2, restingL2, particleA, particleB, zeta2);
 
-	pairs.push_back({ particleA, particleB, springA, springB, bandA, bandB, false });
+	pair1.initialPosA = particleA->getPosition();
+	pair1.initialPosB = particleB->getPosition();
+
+	registerPairSpring(pair1);
+	pairs.push_back(std::move(pair1));
+
+	ChainSetup chainSetup1;
+	chainSetup1.config.anchor = Vector3D(0.0f, 15.0f, 20.0f);
+	chainSetup1.config.numParticles = 8;
+	chainSetup1.config.particleMass = 1.0f;
+	chainSetup1.config.particleRadius = 0.2f;
+	chainSetup1.config.particleColor = Vector4(0.3f, 0.6f, 1.0f, 1.0f);
+	chainSetup1.config.spacing = SPACING_VALUES[chainSetup1.spacingIndex];
+	chainSetup1.config.restLength = REST_VALUES[chainSetup1.restIndex];
+	chainSetup1.config.k = CHAIN_K_VALUES[chainSetup1.kIndex];
+	chainSetup1.config.dampingRatio = ZETA_VALUES[chainSetup1.zetaIndex];
+	rebuildChain(chainSetup1);
+	chains.push_back(std::move(chainSetup1));
 
 	updateDisplayText();
 }
 
 void Scene3::update(double dt) {
-	const bool applyingSetupImpulse = impulseTimerSetup > 0.0f;
+	const bool applyingSetupImpulse = impulseTimerSetup > 0.0;
 
-	if (impulseTimerSetup > 0.0f) {
-		impulseTimerSetup -= static_cast<float>(dt);
+	if (impulseTimerSetup > 0.0) {
+		impulseTimerSetup -= dt;
 	}
 
-	const bool applyingPairImpulse = impulseTimerPair > 0.0f;
+	const bool applyingPairImpulse = impulseTimerPair > 0.0;
 
-	if (impulseTimerPair > 0.0f) {
-		impulseTimerPair -= static_cast<float>(dt);
+	if (impulseTimerPair > 0.0) {
+		impulseTimerPair -= dt;
 	}
 
 	for (auto& s : setups) {
-		Particle* p = s.particle;
+		s.particle->clearForces();
+	}
+	for (auto& pair : pairs) {
+		pair.particleA->clearForces();
+		pair.particleB->clearForces();
+	}
 
-		p->clearForces();
+	registry.updateForces();
 
-		gravity->updateForce(p);
-
+	for (auto& s : setups) {
 		if (applyingSetupImpulse) {
-			p->addForce(Vector3D(100.0f, -15.0f, 0.0f));
+			s.particle->addForce(SETUP_IMPULSE_FORCE);
 		}
-
-		s.anchoredSpring->updateForce(p);
-
-		switch (integrationMethod) {
-			case 0:
-				p->integrateEuler(dt);
-				break;
-			case 1:
-				p->integrateSemiImplicitEuler(dt);
-				break;
-			case 2:
-				p->integrateVerlet(dt);
-				break;
-			default:
-				break;
-		}
+		s.particle->integrate(integrationMethod, dt);
 	}
 
 	for (auto& pair : pairs) {
-		Particle* pA = pair.particleA;
-		Particle* pB = pair.particleB;
-
-		pA->clearForces();
-		pB->clearForces();
-
-		if (windActive) {
-			wind->updateForce(pA);
-			wind->updateForce(pB);
-		}
-
 		if (applyingPairImpulse) {
-			pA->addForce(Vector3D(100.0f, 0.0f, 0.0f));
+			pair.particleA->addForce(PAIR_IMPULSE_FORCE);
 		}
+		pair.particleA->integrate(integrationMethod, dt);
+		pair.particleB->integrate(integrationMethod, dt);
+	}
 
-		SpringForceGenerator* fgA = pair.useBand ? pair.bandFromA : pair.springFromA;
-		SpringForceGenerator* fgB = pair.useBand ? pair.bandFromB : pair.springFromB;
-
-		fgA->updateForce(pA);
-		fgB->updateForce(pB);
-
-		switch (integrationMethod) {
-			case 0:
-				pA->integrateEuler(dt);
-				pB->integrateEuler(dt);
-				break;
-			case 1:
-				pA->integrateSemiImplicitEuler(dt);
-				pB->integrateSemiImplicitEuler(dt);
-				break;
-			case 2:
-				pA->integrateVerlet(dt);
-				pB->integrateVerlet(dt);
-				break;
-			default:
-				break;
+	for (auto& c : chains) {
+		if (c.chain) {
+			c.chain->update(dt, integrationMethod);
 		}
 	}
 }
@@ -161,26 +195,21 @@ void Scene3::keyPress(unsigned char key, const physx::PxTransform& camera) {
 
 		switch (key) {
 			case '+':
-				anchoredS.anchoredSpring->setK(anchoredS.anchoredSpring->getK() * 1.5f);
-				break;
-
-			case '-':
-				anchoredS.anchoredSpring->setK(anchoredS.anchoredSpring->getK() / 1.5f);
+				anchoredS.kIndex = nextIndex(anchoredS.kIndex, SPRING_K_VALUES);
+				anchoredS.anchoredSpring->setK(SPRING_K_VALUES[anchoredS.kIndex]);
+				updateDisplayText();
 				break;
 
 			case 'x':
 			case 'X':
-				anchoredS.anchoredSpring->setDampingRatio(anchoredS.anchoredSpring->getDampingRatio() + 0.05f);
-				break;
-
-			case 'z':
-			case 'Z':
-				anchoredS.anchoredSpring->setDampingRatio(anchoredS.anchoredSpring->getDampingRatio() - 0.05f);
+				anchoredS.zetaIndex = nextIndex(anchoredS.zetaIndex, ZETA_VALUES);
+				anchoredS.anchoredSpring->setDampingRatio(ZETA_VALUES[anchoredS.zetaIndex]);
+				updateDisplayText();
 				break;
 
 			case 'i':
 			case 'I':
-				impulseTimerSetup = 0.1f;
+				impulseTimerSetup = IMPULSE_DURATION;
 				break;
 
 			default:
@@ -192,177 +221,283 @@ void Scene3::keyPress(unsigned char key, const physx::PxTransform& camera) {
 		auto& pair = pairs.at(0);
 
 		switch (key) {
-			case 'l':
-			case 'L': {
-				const float nK = pair.springFromA->getK() * 1.5f;
-				pair.springFromA->setK(nK);
-				pair.springFromB->setK(nK);
-				pair.bandFromA->setK(nK);
-				pair.bandFromB->setK(nK);
-				break;
-			}
-
 			case 'k':
 			case 'K': {
-				const float nK = pair.springFromA->getK() / 1.5f;
-				pair.springFromA->setK(nK);
-				pair.springFromB->setK(nK);
-				pair.bandFromA->setK(nK);
-				pair.bandFromB->setK(nK);
+				pair.kIndex = nextIndex(pair.kIndex, SPRING_K_VALUES);
+				const float nK = SPRING_K_VALUES[pair.kIndex];
+				pair.spring->setK(nK);
+				pair.band->setK(nK);
+				updateDisplayText();
 				break;
 			}
 
 			case 'u':
 			case 'U': {
-				const float nD = pair.springFromA->getDampingRatio() + 0.05f;
-				pair.springFromA->setDampingRatio(nD);
-				pair.springFromB->setDampingRatio(nD);
-				pair.bandFromA->setDampingRatio(nD);
-				pair.bandFromB->setDampingRatio(nD);
-				break;
-			}
-
-			case 'y':
-			case 'Y': {
-				const float nD = std::max<float>(0.0f, pair.springFromA->getDampingRatio() - 0.05f);
-				pair.springFromA->setDampingRatio(nD);
-				pair.springFromB->setDampingRatio(nD);
-				pair.bandFromA->setDampingRatio(nD);
-				pair.bandFromB->setDampingRatio(nD);
+				pair.zetaIndex = nextIndex(pair.zetaIndex, ZETA_VALUES);
+				const float nD = ZETA_VALUES[pair.zetaIndex];
+				pair.spring->setDampingRatio(nD);
+				pair.band->setDampingRatio(nD);
+				updateDisplayText();
 				break;
 			}
 
 			case 'b':
 			case 'B':
+				registry.removeGenerator(pair.active());
 				pair.useBand = !pair.useBand;
+				registerPairSpring(pair);
 				updateDisplayText();
 				break;
 
 			case 'o':
 			case 'O':
-				impulseTimerPair = 0.1f;
+				impulseTimerPair = IMPULSE_DURATION;
+				break;
+
+			case 'h':
+			case 'H':
+				gravityPairActive = !gravityPairActive;
+				setPairForce(gravity.get(), gravityPairActive);
+				updateDisplayText();
 				break;
 
 			case 't':
 			case 'T':
 				windActive = !windActive;
+				setPairForce(wind.get(), windActive);
 				updateDisplayText();
 				break;
-
-			case 'n':
-			case 'N': {
-				if (wind) {
-					windDirIndex = (windDirIndex + 1) % 4;
-					windActive = true;
-					switch (windDirIndex) {
-					case 0:
-						wind->setWindVel(Vector3D(-10.0f, 0.0f, 0.0f));
-						break;
-					case 1:
-						wind->setWindVel(Vector3D(10.0f, 0.0f, 0.0f));
-						break;
-					case 2:
-						wind->setWindVel(Vector3D(0.0f, 0.0f, -10.0f));
-						break;
-					case 3:
-						wind->setWindVel(Vector3D(0.0f, 0.0f, 10.0f));
-						break;
-					default:
-						break;
-					}
-					updateDisplayText();
-				}
-				break;
-			}
 
 			default:
 				break;
 		}
 	}
 
-	if (key == 'm' || key == 'M') {
-		integrationMethod = (integrationMethod + 1) % 3;
+	if (!chains.empty() && chains.at(0).chain) {
+		auto& cs = chains.at(0);
+
+		switch (key) {
+			case 'r':
+			case 'R':
+				cs.spacingIndex = nextIndex(cs.spacingIndex, SPACING_VALUES);
+				cs.config.spacing = SPACING_VALUES[cs.spacingIndex];
+				rebuildChain(cs);
+				updateDisplayText();
+				break;
+
+			case 'q':
+			case 'Q':
+				cs.restIndex = nextIndex(cs.restIndex, REST_VALUES);
+				cs.config.restLength = REST_VALUES[cs.restIndex];
+				rebuildChain(cs);
+				updateDisplayText();
+				break;
+
+			case 'c':
+			case 'C':
+				cs.kIndex = nextIndex(cs.kIndex, CHAIN_K_VALUES);
+				cs.config.k = CHAIN_K_VALUES[cs.kIndex];
+				cs.chain->setK(cs.config.k);
+				updateDisplayText();
+				break;
+
+			case 'p':
+			case 'P':
+				cs.zetaIndex = nextIndex(cs.zetaIndex, ZETA_VALUES);
+				cs.config.dampingRatio = ZETA_VALUES[cs.zetaIndex];
+				cs.chain->setDampingRatio(cs.config.dampingRatio);
+				updateDisplayText();
+				break;
+
+			case 'g':
+			case 'G':
+				cs.chain->toggleBand();
+				updateDisplayText();
+				break;
+
+			case 'f':
+			case 'F':
+				cs.chain->setAnchorStatic(!cs.chain->isAnchorStatic());
+				updateDisplayText();
+				break;
+
+			case 'e':
+			case 'E':
+				cs.chain->applyImpulseToEnd(CHAIN_IMPULSE_FORCE, IMPULSE_DURATION);
+				break;
+
+			case 'j':
+			case 'J':
+				cs.windActive = !cs.windActive;
+				if (cs.windActive) {
+					cs.chain->addGlobalForce(wind.get());
+				}
+				else {
+					cs.chain->removeGlobalForce(wind.get());
+				}
+				updateDisplayText();
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	if ((key == 'n' || key == 'N') && wind) {
+		windDirIndex = nextIndex(windDirIndex, WIND_DIRECTIONS);
+		wind->setWindVel(WIND_DIRECTIONS[windDirIndex] * WIND_SPEED);
 		updateDisplayText();
+	}
+
+	if (key == 'm' || key == 'M') {
+		integrationMethod = static_cast<IntegrationMethod>((static_cast<int>(integrationMethod) + 1) % static_cast<int>(IntegrationMethod::Count));
+		updateDisplayText();
+	}
+
+	switch (key) {
+		case 'z':
+		case 'Z':
+			resetSetup();
+			break;
+
+		case 'y':
+		case 'Y':
+			resetPair();
+			break;
+
+		case 'l':
+		case 'L':
+			resetChain();
+			break;
+
+		default:
+			break;
 	}
 }
 
-void Scene3::cleanup() {
-	for (auto& s : setups) {
-		delete s.anchoredSpring;
-		delete s.particle;
-	}
-	setups.clear();
+void Scene3::registerPairSpring(const SpringPair& pair) {
+	registry.add(pair.particleA.get(), pair.active());
+	registry.add(pair.particleB.get(), pair.active());
+}
 
+void Scene3::setPairForce(ForceGenerator* fg, bool active) {
 	for (auto& pair : pairs) {
-		delete pair.particleA;
-		delete pair.particleB;
-		delete pair.springFromA;
-		delete pair.springFromB;
-		delete pair.bandFromA;
-		delete pair.bandFromB;
+		if (active) {
+			registry.add(pair.particleA.get(), fg);
+			registry.add(pair.particleB.get(), fg);
+		}
+		else {
+			registry.remove(pair.particleA.get(), fg);
+			registry.remove(pair.particleB.get(), fg);
+		}
 	}
+}
+
+void Scene3::resetSetup() {
+	for (auto& s : setups) {
+		s.particle->resetState(s.initialPos);
+	}
+	impulseTimerSetup = 0.0;
+}
+
+void Scene3::resetPair() {
+	for (auto& pair : pairs) {
+		pair.particleA->resetState(pair.initialPosA);
+		pair.particleB->resetState(pair.initialPosB);
+	}
+	impulseTimerPair = 0.0;
+}
+
+void Scene3::resetChain() {
+	for (auto& c : chains) {
+		rebuildChain(c);
+	}
+	updateDisplayText();
+}
+
+void Scene3::cleanup() {
+	registry.clear();
+
+	setups.clear();
 	pairs.clear();
+	chains.clear();
 
-	delete gravity;
-	gravity = nullptr;
+	gravity.reset();
+	wind.reset();
 
-	delete wind;
-	wind = nullptr;
-
-	impulseTimerSetup = 0.0f;
-	impulseTimerPair = 0.0f;
-	integrationMethod = 2;
+	impulseTimerSetup = 0.0;
+	impulseTimerPair = 0.0;
+	integrationMethod = IntegrationMethod::Verlet;
 	windActive = false;
+	gravityPairActive = false;
 	windDirIndex = 0;
 
 	Scene::cleanup();
 }
 
+void Scene3::rebuildChain(ChainSetup& c) {
+	const bool band = c.chain && c.chain->isUsingBand();
+	c.chain = std::make_unique<SpringChain>(c.config);
+	c.chain->addGlobalForce(gravity.get());
+	if (c.windActive) {
+		c.chain->addGlobalForce(wind.get());
+	}
+	if (band) {
+		c.chain->toggleBand();
+	}
+}
+
 void Scene3::updateDisplayText() {
-	std::string text = "Scene 3 | ";
+	std::string text;
 
-	if (!pairs.empty()) {
-		text += (pairs.at(0).useBand ? "Goma" : "Muelle");
-	}
-	else {
-		text += "---";
-	}
-
+	text += "Escena 3 | Integrador: ";
 	switch (integrationMethod) {
-		case 0:
-			text += " | Euler";
+		case IntegrationMethod::Euler:
+			text += "Euler";
 			break;
-		case 1:
-			text += " | Semi-Implicit Euler";
+		case IntegrationMethod::SemiImplicitEuler:
+			text += "Semi-Impl.";
 			break;
-		case 2:
-			text += " | Verlet";
+		case IntegrationMethod::Verlet:
+			text += "Verlet";
 			break;
+		case IntegrationMethod::Count:
 		default:
 			break;
 	}
+	text += " [M]\n";
 
-	text += " | Wind: ";
-	if (!windActive) {
-		text += "OFF";
+	if (!setups.empty()) {
+		const AnchoredSpringForceGenerator* s = setups.at(0).anchoredSpring.get();
+		const float z = s->getDampingRatio();
+		text += "Anclado: k=" + formatFloat(s->getK(), 1) + " z=" + formatFloat(z, 2) + " (" + dampingRegime(z) + ")";
+		text += " [+][X] imp[I] rst[Z]\n";
 	}
-	else {
-		switch (windDirIndex) {
-			case 0:
-				text += "-X";
-				break;
-			case 1:
-				text += "+X";
-				break;
-			case 2:
-				text += "-Z";
-				break;
-			case 3:
-				text += "+Z";
-				break;
-			default:
-				break;
-		}
+
+	if (!pairs.empty()) {
+		const SpringPair& pair = pairs.at(0);
+		const float z = pair.spring->getDampingRatio();
+		text += std::string("Par: ") + (pair.useBand ? "Goma" : "Muelle");
+		text += " k=" + formatFloat(pair.spring->getK(), 1) + " z=" + formatFloat(z, 2) + " (" + dampingRegime(z) + ")";
+		text += " [B][K][U] imp[O] rst[Y]\n";
+
+		text += std::string("  grav:") + (gravityPairActive ? "ON" : "OFF") + "[H]";
+		text += std::string(" viento:") + (windActive ? "ON" : "OFF") + "[T]\n";
+	}
+
+	text += std::string("Viento (par y cadena): dir ") + WIND_DIRECTION_NAMES[windDirIndex] + " [N]\n";
+
+	if (!chains.empty() && chains.at(0).chain) {
+		const ChainSetup& cs = chains.at(0);
+		const SpringChain& ch = *cs.chain;
+		const float z = ch.getDampingRatio();
+		text += std::string("Cadena: ") + (ch.isUsingBand() ? "Goma" : "Muelle");
+		text += " k=" + formatFloat(ch.getK(), 0) + " z por enlace=" + formatFloat(z, 2) + " (" + dampingRegime(z) + ")";
+		text += " [G][C][P] rst[L]\n";
+
+		text += "  sep=" + formatFloat(cs.config.spacing, 1) + "[R] L0=" + formatFloat(cs.config.restLength, 1) + "[Q]";
+		text += std::string(" ancla:") + (ch.isAnchorStatic() ? "fija" : "libre") + "[F]";
+		text += std::string(" vto:") + (cs.windActive ? "ON" : "OFF") + "[J] imp[E]";
 	}
 
 	display_text = text;

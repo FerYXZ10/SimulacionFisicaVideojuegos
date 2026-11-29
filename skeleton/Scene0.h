@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "Scene.h"
 #include "RenderUtils.hpp"
@@ -8,16 +8,16 @@
 class Scene0 : public Scene
 {
 public:
-    explicit Scene0(std::string name) : Scene(std::move(name)) {}
+	explicit Scene0(std::string name) : Scene(std::move(name)) {}
 
-    void init() override;
+	void init() override;
 
-    void update(double dt) override;
+	void update(double dt) override;
 
-    void keyPress(unsigned char key, const physx::PxTransform& camera) override;
+	void keyPress(unsigned char key, const physx::PxTransform& camera) override;
 
 private:
-    Vector3D u = Vector3D(3, 1, 0);
+	Vector3D u = Vector3D(3, 1, 0);
 	Vector3D v = Vector3D(0, 4, 0);
 	Vector3D w = Vector3D();
 

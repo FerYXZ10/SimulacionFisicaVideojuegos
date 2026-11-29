@@ -1,6 +1,16 @@
-#include "ParticleSystem.h"
+﻿#include "ParticleSystem.h"
+#include <cassert>
 
-ParticleSystem::ParticleSystem(const Config& conf) : config(conf), rng(std::random_device{}()), velDistribution(0.0f, std::sqrt(config.velVariance)), posDistribution(0.0f, std::sqrt(config.posVariance)), lifeTimeDistribution(0.8f, 1.2f) {}
+ParticleSystem::ParticleSystem(const Config& conf) : config(conf), rng(std::random_device{}()), velDistribution(0.0f, varianceToStdDev(config.velVariance)), posDistribution(0.0f, varianceToStdDev(config.posVariance)), lifeTimeDistribution(0.8f, 1.2f) {
+	assert(config.spawnRate >= 0.0f && "spawnRate cannot be negative");
+	assert(config.maxLifetime >= 0.0 && "maxLifetime cannot be negative (0 = unlimited lifetime)");
+	assert(config.mass > 0.0f && "Particle mass must be positive");
+	assert(config.radius > 0.0f && "Particle radius must be positive");
+	assert(config.maxVelMagnitude >= 0.0f && "maxVelMagnitude cannot be negative");
+	assert(config.maxPosOffset >= 0.0f && "maxPosOffset cannot be negative");
+	assert(config.damping >= 0.0f && config.damping <= 1.0f && "Damping must be between 0 and 1");
+	assert(config.maxDistanceSq > 0.0f && "maxDistanceSq must be positive");
+}
 
 ParticleSystem::~ParticleSystem() {
 	cleanup();
@@ -13,37 +23,39 @@ void ParticleSystem::tick(double dt) {
 }
 
 void ParticleSystem::update(double dt) {
-	for (auto it = particles.begin(); it != particles.end();) {
-		Particle* p = *it;
-
+	for (auto& p : particles) {
 		p->clearForces();
+	}
 
-		for (auto& fg : forceGenerators) {
-			fg->updateForce(p);
-		}
+	registry.updateForces();
 
-		p->integrateVerlet(dt);
+	size_t i = 0;
+	while (i < particles.size()) {
+		Particle* p = particles.at(i).get();
+
+		p->integrate(config.integrationMethod, dt);
 		p->addTime(dt);
 
 		const Vector3D distance = p->getPosition() - config.origin;
 		const bool outOfBounds = distance.dot(distance) > config.maxDistanceSq;
 
 		if (!p->isAlive() || outOfBounds) {
-			delete p;
-			it = particles.erase(it);
+			registry.removeParticle(p);
+			std::swap(particles.at(i), particles.back());
+			particles.pop_back();
 		}
 		else {
-			++it;
+			++i;
 		}
 	}
 
 	if (active) {
-        spawnAccumulator += dt * config.spawnRate;
-        while (spawnAccumulator >= 1.0) {
-            generateParticle();
-            spawnAccumulator -= 1.0;
-        }
-    }
+		spawnAccumulator += dt * config.spawnRate;
+		while (spawnAccumulator >= 1.0) {
+			generateParticle();
+			spawnAccumulator -= 1.0;
+		}
+	}
 }
 
 Vector3D ParticleSystem::getOrigin() const noexcept {
@@ -69,27 +81,28 @@ size_t ParticleSystem::getParticleCount() const noexcept {
 	return particles.size();
 }
 
-void ParticleSystem::addForceGenerator(ForceGenerator* fg) {
-	forceGenerators.push_back(fg);
+void ParticleSystem::addForceGenerator(std::unique_ptr<ForceGenerator> fg) {
+	if (!fg) {
+		return;
+	}
+
+	for (auto& p : particles) {
+		registry.add(p.get(), fg.get());
+	}
+	forceGenerators.push_back(std::move(fg));
 }
 
 void ParticleSystem::removeForceGenerator(ForceGenerator* fg) {
-	auto it = std::find(forceGenerators.begin(), forceGenerators.end(), fg);
+	auto it = std::find_if(forceGenerators.begin(), forceGenerators.end(), [fg](const std::unique_ptr<ForceGenerator>& owned) { return owned.get() == fg; });
 	if (it != forceGenerators.end()) {
-		delete *it;
+		registry.removeGenerator(fg);
 		forceGenerators.erase(it);
 	}
 }
 
 void ParticleSystem::cleanup() noexcept {
-	for (auto& particle : particles) {
-		delete particle;
-	}
+	registry.clear();
 	particles.clear();
-
-	for (auto& fg : forceGenerators) {
-		delete fg;
-	}
 	forceGenerators.clear();
 }
 
@@ -111,5 +124,15 @@ void ParticleSystem::generateParticle() {
 
 	const double particleLifeTime = config.maxLifetime * lifeTimeDistribution(rng);
 
-	particles.push_back(new Particle(pos, vel, config.damping, physx::PxSphereGeometry(config.radius), config.color, particleLifeTime, config.mass));
+	auto particle = std::make_unique<Particle>(pos, vel, config.damping, physx::PxSphereGeometry(config.radius), config.color, particleLifeTime, config.mass);
+
+	for (auto& fg : forceGenerators) {
+		registry.add(particle.get(), fg.get());
+	}
+	particles.push_back(std::move(particle));
+}
+
+float ParticleSystem::varianceToStdDev(float variance) noexcept {
+	constexpr float MIN_STD_DEV = 1e-4f;
+	return variance > 0.0f ? std::max<float>(std::sqrt(variance), MIN_STD_DEV) : MIN_STD_DEV;
 }

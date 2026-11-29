@@ -1,4 +1,4 @@
-#include "Scene.h"
+﻿#include "Scene.h"
 
 void Scene::cleanup() {
 	for (const auto& renderItem : m_renderItems) {
@@ -7,4 +7,6 @@ void Scene::cleanup() {
 		}
 	}
 	m_renderItems.clear();
+
+	m_transforms.clear();
 }

@@ -11,6 +11,8 @@ skeleton/packages/**
 *.suo
 Debug/
 Release/
+checked/
+profile/
 x64/
 x86/
 bin/

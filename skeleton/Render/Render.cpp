@@ -392,13 +392,26 @@ void drawText(const std::string& text, int x, int y)
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();
 	glPushMatrix();
-	//glLoadIdentity();
-	glRasterPos2i(x, y);
 
-	int length = text.length();
+	const int windowHeight = glutGet(GLUT_WINDOW_HEIGHT) > 0 ? glutGet(GLUT_WINDOW_HEIGHT) : 512;
+	const float lineHeight = 18.0f * 512.0f / static_cast<float>(windowHeight);
 
-	for (int i = 0; i < length; i++) {
-		glutBitmapCharacter(GLUT_BITMAP_9_BY_15, (int)text[i]);
+	int numLines = 1;
+	for (char c : text) {
+		if (c == '\n') {
+			++numLines;
+		}
+	}
+
+	int line = 0;
+	glRasterPos2f(static_cast<float>(x), static_cast<float>(y) + lineHeight * static_cast<float>(numLines - 1));
+	for (char c : text) {
+		if (c == '\n') {
+			++line;
+			glRasterPos2f(static_cast<float>(x), static_cast<float>(y) + lineHeight * static_cast<float>(numLines - 1 - line));
+			continue;
+		}
+		glutBitmapCharacter(GLUT_BITMAP_9_BY_15, static_cast<int>(c));
 	}
 	glPopMatrix();
 	glMatrixMode(GL_PROJECTION);

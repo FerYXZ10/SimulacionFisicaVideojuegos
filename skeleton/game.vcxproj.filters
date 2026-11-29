@@ -28,6 +28,8 @@
     <ClCompile Include="AnchoredSpringForceGenerator.cpp" />
     <ClCompile Include="Scene3.cpp" />
     <ClCompile Include="ElasticBandForceGenerator.cpp" />
+    <ClCompile Include="SpringChain.cpp" />
+    <ClCompile Include="ForceRegistry.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="core.hpp" />
@@ -59,6 +61,11 @@
     <ClInclude Include="AnchoredSpringForceGenerator.h" />
     <ClInclude Include="Scene3.h" />
     <ClInclude Include="ElasticBandForceGenerator.h" />
+    <ClInclude Include="SpringChain.h" />
+    <ClInclude Include="TextFormat.h" />
+    <ClInclude Include="ForceRegistry.h" />
+    <ClInclude Include="PhysicsConstants.h" />
+    <ClInclude Include="IntegrationMethod.h" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Render">

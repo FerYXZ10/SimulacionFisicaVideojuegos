@@ -1,4 +1,4 @@
-#include "Vector3D.h"
+﻿#include "Vector3D.h"
 #include <cmath>
 
 float Vector3D::magnitude() const noexcept {
@@ -13,6 +13,11 @@ Vector3D& Vector3D::normalize() noexcept {
 		z /= mag;
 	}
 	return *this;
+}
+
+Vector3D Vector3D::normalized() const noexcept {
+	Vector3D v(*this);
+	return v.normalize();
 }
 
 float Vector3D::dot(const Vector3D& v) const noexcept{

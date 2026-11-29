@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "Particle.h"
 class Projectile : public Particle
 {
@@ -19,7 +19,12 @@ public:
 	void setRealVel(float speed) noexcept;
 	float getSimulatedGravity() const noexcept;
 
+	static float computeSimulatedMass(float realVel, float simVel, float realMass) noexcept;
+	static float computeSimulatedGravity(float realVel, float simVel, float realGravity) noexcept;
+
 private:
+	void updateSimulatedValues() noexcept;
+
 	float realMass;
 	float simulatedMass;
 

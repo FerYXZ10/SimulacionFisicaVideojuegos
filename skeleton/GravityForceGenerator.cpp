@@ -1,4 +1,4 @@
-#include "GravityForceGenerator.h"
+﻿#include "GravityForceGenerator.h"
 
 GravityForceGenerator::GravityForceGenerator(const Vector3D& g) noexcept : gravity(g) {}
 

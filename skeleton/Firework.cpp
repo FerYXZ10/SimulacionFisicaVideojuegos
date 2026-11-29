@@ -1,113 +1,127 @@
-#include "Firework.h"
+﻿#include "Firework.h"
+#include <cassert>
 
-Firework::Firework(const Config& conf, const ParticleSystem::Config& explConfig) : config(conf), rng(std::random_device{}()), velDistribution(0.0f, std::sqrt(config.velVariance)), posDistribution(0.0f, std::sqrt(config.posVariance)), rocket(nullptr), explosionConfig(explConfig)
+namespace {
+	constexpr double FALLBACK_LIFE_TIME = 2.0; // Vida del cohete si la gravedad no es válida
+	constexpr double EXPLOSION_EXTRA_LIFE_TIME = 1.5; // Tiempo extra de las partículas tras caer
+	constexpr double EXPLOSION_SPAWN_TIME = 0.05; // Tiempo durante el que emite la explosión
+}
+
+Firework::Firework(const Config& conf, const ParticleSystem::Config& explConfig) : config(conf), rng(std::random_device{}()), velDistribution(0.0f, ParticleSystem::varianceToStdDev(config.velVariance)), posDistribution(0.0f, ParticleSystem::varianceToStdDev(config.posVariance)), rocket(nullptr), explosionConfig(explConfig)
 {
+	assert(config.gravity > 0.0f && "Firework gravity must be positive");
+	assert(config.explosionMaxDistance > 0.0f && "Firework explosionMaxDistance must be positive");
+	assert(config.mass > 0.0f && "Rocket mass must be positive");
+	assert(config.radius > 0.0f && "Rocket radius must be positive");
+	assert(config.maxVelMagnitude >= 0.0f && "maxVelMagnitude cannot be negative");
+	assert(config.maxPosOffset >= 0.0f && "maxPosOffset cannot be negative");
+	assert(config.damping >= 0.0f && config.damping <= 1.0f && "Damping must be between 0 and 1");
+
 	Vector3D offset(posDistribution(rng), posDistribution(rng), posDistribution(rng));
 
 	const float mag = offset.magnitude();
-    if (mag > config.maxPosOffset) {
-        offset *= (config.maxPosOffset / mag);
+	if (mag > config.maxPosOffset) {
+		offset *= (config.maxPosOffset / mag);
 	}
 
 	const Vector3D pos = config.origin + offset;
 
-    Vector3D vel(config.meanVelocity.x + velDistribution(rng), config.meanVelocity.y + velDistribution(rng), config.meanVelocity.z + velDistribution(rng));
-    if (vel.magnitude() > config.maxVelMagnitude) {
-        vel.normalize();
-        vel *= config.maxVelMagnitude;
-    }
-
-	const double lifeTime = std::abs(vel.y / 9.81f);
-
-    rocket = new Particle(
-        pos,
-        vel,
-        config.damping,
-        physx::PxSphereGeometry(config.radius),
-        config.color,
-        lifeTime,
-        config.mass
-    );
-}
-
-Firework::~Firework() {
-    delete rocket;
-
-    for (auto& exp : explosions) {
-        delete exp.first;
-    }
-    explosions.clear();
-
-    for (auto& fg : forceGenerators) {
-        delete fg;
+	Vector3D vel(config.meanVelocity.x + velDistribution(rng), config.meanVelocity.y + velDistribution(rng), config.meanVelocity.z + velDistribution(rng));
+	if (vel.magnitude() > config.maxVelMagnitude) {
+		vel.normalize();
+		vel *= config.maxVelMagnitude;
 	}
-	forceGenerators.clear();
+
+	const double lifeTime = config.gravity > 0.0f ? std::abs(vel.y / config.gravity) : FALLBACK_LIFE_TIME;
+
+	rocket = std::make_unique<Particle>(
+		pos,
+		vel,
+		config.damping,
+		physx::PxSphereGeometry(config.radius),
+		config.color,
+		lifeTime,
+		config.mass
+	);
+
+	addForceGenerator(std::make_unique<GravityForceGenerator>(Vector3D(0.0f, -config.gravity, 0.0f)));
 }
 
 void Firework::update(double dt) {
-    if (rocket) {
-        for (auto& fg : forceGenerators) {
-            fg->tick(dt);
-        }
+	if (rocket) {
+		for (auto& fg : forceGenerators) {
+			fg->tick(dt);
+		}
 
-        rocket->clearForces();
+		rocket->clearForces();
+		registry.updateForces();
 
-        for (auto& fg : forceGenerators) {
-            fg->updateForce(rocket);
-        }
+		rocket->integrate(config.integrationMethod, dt);
+		rocket->addTime(dt);
 
-        rocket->integrateVerlet(dt);
-        rocket->addTime(dt);
+		if (!rocket->isAlive()) {
+			explosionConfig.origin = rocket->getPosition();
 
-        if (!rocket->isAlive()) {
-            explosionConfig.origin = rocket->getPosition();
+			if (!config.explosionColors.empty()) {
+				std::uniform_int_distribution<size_t> colorIndex(0, config.explosionColors.size() - 1);
+				explosionConfig.color = config.explosionColors[colorIndex(rng)];
+			}
 
-            if (!config.explosionColors.empty()) {
-                std::uniform_int_distribution<size_t> colorIndex(0, config.explosionColors.size() - 1);
-                explosionConfig.color = config.explosionColors[colorIndex(rng)];
-            }
+			const double fallTime = config.gravity > 0.0f ? std::sqrt(std::abs(2.0f * explosionConfig.origin.y / config.gravity)) : FALLBACK_LIFE_TIME;
+			explosionConfig.maxLifetime = fallTime + EXPLOSION_EXTRA_LIFE_TIME;
 
-			explosionConfig.maxLifetime = std::sqrt(std::abs(2.0f * explosionConfig.origin.y / 9.81f)) + 1.5f;
+			explosionConfig.maxDistanceSq = config.explosionMaxDistance * config.explosionMaxDistance;
 
-			const float maxDistance = explosionConfig.origin.y * 1.075f;
-			explosionConfig.maxDistanceSq = maxDistance * maxDistance;
+			auto explosionSystem = std::make_unique<ParticleSystem>(explosionConfig);
+			explosionSystem->addForceGenerator(std::make_unique<GravityForceGenerator>(Vector3D(0.0f, -config.gravity, 0.0f)));
 
-			ParticleSystem* explosionSystem = new ParticleSystem(explosionConfig);
-            explosionSystem->addForceGenerator(new GravityForceGenerator(Vector3D(0.0f, -9.81f, 0.0f)));
+			explosions.emplace_back(std::move(explosionSystem), EXPLOSION_SPAWN_TIME);
 
-            explosions.push_back({ explosionSystem, 0.05f });
+			registry.removeParticle(rocket.get());
+			rocket.reset();
+		}
+	}
 
-            delete rocket;
-            rocket = nullptr;
-        }
-    }
+	for (auto it = explosions.begin(); it != explosions.end();) {
+		ParticleSystem* exp = it->first.get();
+		double& timer = it->second;
 
-    for (auto it = explosions.begin(); it != explosions.end();) {
-        ParticleSystem* exp = it->first;
-        float& timer = it->second;
+		exp->tick(dt);
+		exp->update(dt);
+		timer -= dt;
 
-        exp->tick(dt);
-        exp->update(dt);
-        timer -= dt;
+		if (timer <= 0.0 && exp->isActive()) {
+			exp->setActive(false);
+		}
 
-        if (timer <= 0.0f && exp->isActive()) {
-            exp->setActive(false);
-        }
-
-        if (!exp->isActive() && exp->getParticleCount() == 0) {
-            delete exp;
-            it = explosions.erase(it);
-        }
-        else {
-            ++it;
-        }
-    }
+		if (!exp->isActive() && exp->getParticleCount() == 0) {
+			it = explosions.erase(it);
+		}
+		else {
+			++it;
+		}
+	}
 }
 
 bool Firework::isFinished() const noexcept {
-    return rocket == nullptr && explosions.empty();
+	return rocket == nullptr && explosions.empty();
 }
 
-void Firework::addForceGenerator(ForceGenerator* fg) {
-    forceGenerators.push_back(fg);
+void Firework::addForceGenerator(std::unique_ptr<ForceGenerator> fg) {
+	if (!fg) {
+		return;
+	}
+
+	if (rocket) {
+		registry.add(rocket.get(), fg.get());
+	}
+	forceGenerators.push_back(std::move(fg));
+}
+
+size_t Firework::getParticleCount() const noexcept {
+	size_t count = rocket ? 1 : 0;
+	for (const auto& exp : explosions) {
+		count += exp.first->getParticleCount();
+	}
+	return count;
 }

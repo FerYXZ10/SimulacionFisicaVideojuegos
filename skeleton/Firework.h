@@ -1,41 +1,52 @@
-#pragma once
+Ôªø#pragma once
 #include "ParticleSystem.h"
 #include "GravityForceGenerator.h"
+#include "ForceRegistry.h"
+#include "PhysicsConstants.h"
 #include <utility>
 #include <cmath>
+#include <memory>
 class Firework
 {
 public:
-    struct Config {
-        Vector3D origin; // Origen del que sale el cohete
-        float posVariance; // Varianza de la posiciÛn inicial
-        float maxPosOffset; // Desplazamiento m·ximo de la posiciÛn inicial
-        Vector3D meanVelocity; // Velocidad media inicial
-		float velVariance; // Varianza de la velocidad
-        float maxVelMagnitude; // Magnitud m·xima de la velocidad inicial
-        float radius; // TamaÒo de la partÌcula
-        Vector4 color; // Color del cohete
-        float damping; // Damping
-		float mass; // Masa del cohete
-		std::vector<Vector4> explosionColors; // Paleta de colores de las partÌculas de la explosiÛn
+	struct Config {
+		Vector3D origin = Vector3D(0.0f, 0.0f, 0.0f); // Origen del que sale el cohete
+		float posVariance = 0.0f; // Varianza de la posici√≥n inicial
+		float maxPosOffset = 0.0f; // Desplazamiento m√°ximo de la posici√≥n inicial
+		Vector3D meanVelocity = Vector3D(0.0f, 50.0f, 0.0f); // Velocidad media inicial
+		float velVariance = 0.0f; // Varianza de la velocidad
+		float maxVelMagnitude = 100.0f; // Magnitud m√°xima de la velocidad inicial
+		float radius = 1.0f; // Tama√±o de la part√≠cula
+		Vector4 color = Vector4(1.0f, 1.0f, 1.0f, 1.0f); // Color del cohete
+		float damping = 1.0f; // Damping
+		float mass = 1.0f; // Masa del cohete
+		float gravity = EARTH_GRAVITY; // Gravedad (m/s2, hacia abajo) del cohete y de su explosi√≥n
+		float explosionMaxDistance = 140.0f; // Distancia m√°xima de las part√≠culas de la explosi√≥n a su centro
+		IntegrationMethod integrationMethod = IntegrationMethod::Verlet; // M√©todo de integraci√≥n del cohete
+		std::vector<Vector4> explosionColors; // Paleta de colores de las part√≠culas de la explosi√≥n
 	};
 
-    Firework(const Config& conf, const ParticleSystem::Config& explConfig);
-    ~Firework();
+	Firework(const Config& conf, const ParticleSystem::Config& explConfig);
+	~Firework() = default;
 
-    void update(double dt);
-    bool isFinished() const noexcept;
+	Firework(const Firework&) = delete;
+	Firework& operator=(const Firework&) = delete;
 
-    void addForceGenerator(ForceGenerator* fg);
+	void update(double dt);
+	bool isFinished() const noexcept;
+	size_t getParticleCount() const noexcept;
+
+	void addForceGenerator(std::unique_ptr<ForceGenerator> fg);
 
 private:
-    Config config;
-    std::mt19937 rng;
-    std::normal_distribution<float> velDistribution;
-    std::normal_distribution<float> posDistribution;
-    Particle* rocket;
-    ParticleSystem::Config explosionConfig;
-    std::vector<std::pair<ParticleSystem*, float>> explosions;
-    std::vector<ForceGenerator*> forceGenerators;
+	Config config;
+	std::mt19937 rng;
+	std::normal_distribution<float> velDistribution;
+	std::normal_distribution<float> posDistribution;
+	std::unique_ptr<Particle> rocket;
+	ParticleSystem::Config explosionConfig;
+	std::vector<std::pair<std::unique_ptr<ParticleSystem>, double>> explosions;
+	std::vector<std::unique_ptr<ForceGenerator>> forceGenerators;
+	ForceRegistry registry;
 };
 

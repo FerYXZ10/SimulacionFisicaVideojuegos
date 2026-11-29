@@ -1,58 +1,64 @@
-#pragma once
+Ôªø#pragma once
 #include "Particle.h"
 #include "ForceGenerator.h"
+#include "ForceRegistry.h"
 #include <random>
 #include <algorithm>
+#include <memory>
 class ParticleSystem
 {
 public:
 	struct Config {
-        Vector3D origin; // Origen del sistema de partÌculas
-        float spawnRate; // PartÌculas por segundo
-        float posVariance; // Varianza de la posiciÛn inicial
-		float maxPosOffset; // Desplazamiento m·ximo de la posiciÛn inicial
-        Vector3D meanVelocity; // Velocidad media inicial
-        float velVariance; // Varianza de la velocidad
-		float maxVelMagnitude; // Magnitud m·xima de la velocidad inicial
+		Vector3D origin = Vector3D(0.0f, 0.0f, 0.0f); // Origen del sistema de part√≠culas
+		float spawnRate = 10.0f; // Part√≠culas por segundo
+		float posVariance = 0.0f; // Varianza de la posici√≥n inicial
+		float maxPosOffset = 0.0f; // Desplazamiento m√°ximo de la posici√≥n inicial
+		Vector3D meanVelocity = Vector3D(0.0f, 0.0f, 0.0f); // Velocidad media inicial
+		float velVariance = 0.0f; // Varianza de la velocidad
+		float maxVelMagnitude = 100.0f; // Magnitud m√°xima de la velocidad inicial
 
-        double maxLifetime; // Tiempo de vida
-        float radius; // TamaÒo de la partÌcula
-        Vector4 color; // Color
-        float damping; // Damping
-		float mass; // Masa
+		double maxLifetime = 1.0; // Tiempo de vida
+		float radius = 0.2f; // Tama√±o de la part√≠cula
+		Vector4 color = Vector4(1.0f, 1.0f, 1.0f, 1.0f); // Color
+		float damping = 1.0f; // Damping
+		float mass = 1.0f; // Masa
 
-        float maxDistanceSq; // Distancia m·xima al origen
+		float maxDistanceSq = 100.0f * 100.0f; // Distancia m√°xima al origen
+		IntegrationMethod integrationMethod = IntegrationMethod::Verlet; // M√©todo de integraci√≥n de las part√≠culas
 	};
 
 	ParticleSystem(const Config& config);
 	~ParticleSystem();
 
-    void tick(double dt);
+	void tick(double dt);
 	void update(double dt);
-    Vector3D getOrigin() const noexcept;
-    void setOrigin(const Vector3D& newOrigin) noexcept;
-    void setActive(bool active) noexcept;
-    bool isActive() const noexcept;
+	Vector3D getOrigin() const noexcept;
+	void setOrigin(const Vector3D& newOrigin) noexcept;
+	void setActive(bool active) noexcept;
+	bool isActive() const noexcept;
 	size_t getParticleCount() const noexcept;
-    void addForceGenerator(ForceGenerator* fg);
-    void removeForceGenerator(ForceGenerator* fg);
+	void addForceGenerator(std::unique_ptr<ForceGenerator> fg);
+	void removeForceGenerator(ForceGenerator* fg);
 	void cleanup() noexcept;
 
+	static float varianceToStdDev(float variance) noexcept;
+
 private:
-    bool active = true;
+	bool active = true;
 
-    Config config;
-    std::vector<Particle*> particles;
+	Config config;
+	std::vector<std::unique_ptr<Particle>> particles;
 
-    std::mt19937 rng;
-    std::normal_distribution<float> velDistribution;
-    std::normal_distribution<float> posDistribution;
-    std::uniform_real_distribution<float> lifeTimeDistribution;
+	std::mt19937 rng;
+	std::normal_distribution<float> velDistribution;
+	std::normal_distribution<float> posDistribution;
+	std::uniform_real_distribution<float> lifeTimeDistribution;
 
-    double spawnAccumulator = 0.0;
+	double spawnAccumulator = 0.0;
 
-    std::vector<ForceGenerator*> forceGenerators;
+	std::vector<std::unique_ptr<ForceGenerator>> forceGenerators;
+	ForceRegistry registry;
 
-    void generateParticle();
+	void generateParticle();
 };
 

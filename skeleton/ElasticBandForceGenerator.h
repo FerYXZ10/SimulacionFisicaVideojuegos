@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 #include "SpringForceGenerator.h"
 class ElasticBandForceGenerator : public SpringForceGenerator
 {
 public:
-    using SpringForceGenerator::SpringForceGenerator;
+	using SpringForceGenerator::SpringForceGenerator;
 
-    void updateForce(Particle* p) override;
+	bool isActive(float len) const noexcept override;
 };
 
