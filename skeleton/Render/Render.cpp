@@ -1,4 +1,4 @@
-// This code contains NVIDIA Confidential Information and is disclosed to you
+﻿// This code contains NVIDIA Confidential Information and is disclosed to you
 // under a form of NVIDIA software license agreement provided separately to you.
 //
 // Notice
@@ -29,6 +29,7 @@
 
 #include "Render.h"
 #include <assert.h>
+#include <algorithm>
 
 using namespace physx;
 
@@ -229,6 +230,28 @@ void renderGeometry(const PxGeometryHolder& h, bool wireframe =false)
 	}
 }
 
+static void renderTransparentGeometry(const PxGeometryHolder& h)
+{
+	glDepthMask(GL_FALSE);
+	glEnable(GL_CULL_FACE);
+
+	if (h.getType() == PxGeometryType::eBOX)
+	{
+		glCullFace(GL_FRONT);
+		glPushMatrix();
+		renderGeometry(h);
+		glPopMatrix();
+	}
+
+	glCullFace(GL_BACK);
+	glPushMatrix();
+	renderGeometry(h);
+	glPopMatrix();
+
+	glDisable(GL_CULL_FACE);
+	glDepthMask(GL_TRUE);
+}
+
 namespace Snippets
 {
 
@@ -304,21 +327,21 @@ void startRender(const PxVec3& cameraEye, const PxVec3& cameraDir, PxReal clipNe
 	assert(glGetError() == GL_NO_ERROR);
 }
 
-void renderShape(const PxShape& shape, const PxTransform& transform, const PxVec4& color)
+void renderPosedGeometry(const PxGeometryHolder& h, const PxMat44& pose, const PxVec4& color, bool trigger)
 {
-	PxGeometryHolder h = shape.getGeometry();
-
-	if (shape.getFlags() & PxShapeFlag::eTRIGGER_SHAPE)
+	if (trigger)
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 
 	// render object
 	glPushMatrix();
-	PxMat44 mtx(transform);
-	glMultMatrixf(reinterpret_cast<const float*>(&mtx));
+	glMultMatrixf(reinterpret_cast<const float*>(&pose));
 	assert(glGetError() == GL_NO_ERROR);
-	glColor4f(color.x, color.y, color.z, 1.0f);
+	glColor4f(color.x, color.y, color.z, color.w);
 	assert(glGetError() == GL_NO_ERROR);
-	renderGeometry(h, color.w < 0.999f);
+	if (isTransparent(color))
+		renderTransparentGeometry(h);
+	else
+		renderGeometry(h);
 	assert(glGetError() == GL_NO_ERROR);
 	glPopMatrix();
 	assert(glGetError() == GL_NO_ERROR);
@@ -327,8 +350,37 @@ void renderShape(const PxShape& shape, const PxTransform& transform, const PxVec
 	assert(glGetError() == GL_NO_ERROR);
 }
 
-void renderActors(PxRigidActor** actors, const PxU32 numActors, bool shadows, const PxVec4 & color)
+void renderShape(const PxShape& shape, const PxTransform& transform, const PxVec4& color)
 {
+	renderPosedGeometry(shape.getGeometry(), PxMat44(transform), color, shape.getFlags() & PxShapeFlag::eTRIGGER_SHAPE);
+}
+
+void TransparentQueue::begin(const PxVec3& cameraEye, const PxVec3& cameraDir)
+{
+	items.clear();
+	eye = cameraEye;
+	dir = cameraDir.getNormalized();
+}
+
+void TransparentQueue::add(const PxGeometryHolder& h, const PxMat44& pose, const PxVec4& color, bool trigger)
+{
+	const float depth = (pose.getPosition() - eye).dot(dir);
+	items.push_back({ depth, h, pose, color, trigger });
+}
+
+void TransparentQueue::render()
+{
+	std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) noexcept { return a.depth > b.depth; });
+	for (const Item& item : items)
+		renderPosedGeometry(item.geometry, item.pose, item.color, item.trigger);
+	items.clear();
+}
+
+void renderActors(PxRigidActor** actors, const PxU32 numActors, const PxVec3& cameraEye, const PxVec3& cameraDir, bool shadows, const PxVec4 & color)
+{
+	static TransparentQueue transparentQueue;
+	transparentQueue.begin(cameraEye, cameraDir);
+
 	PxShape* shapes[MAX_NUM_ACTOR_SHAPES];
 	for(PxU32 i=0;i<numActors;i++)
 	{
@@ -337,28 +389,23 @@ void renderActors(PxRigidActor** actors, const PxU32 numActors, bool shadows, co
 		actors[i]->getShapes(shapes, nbShapes);
 		bool sleeping = actors[i]->is<PxRigidDynamic>() ? actors[i]->is<PxRigidDynamic>()->isSleeping() : false; 
 
+		PxVec4 shapeColor = color;
+		if (sleeping)
+		{
+			shapeColor = color * 0.25f;
+			shapeColor.w = color.w;
+		}
+
 		for(PxU32 j=0;j<nbShapes;j++)
 		{
 			const PxMat44 shapePose(PxShapeExt::getGlobalPose(*shapes[j], *actors[i]));
 			PxGeometryHolder h = shapes[j]->getGeometry();
+			const bool trigger = shapes[j]->getFlags() & PxShapeFlag::eTRIGGER_SHAPE;
 
-			if (shapes[j]->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)
-				glPolygonMode( GL_FRONT_AND_BACK, GL_LINE );
-			
-			// render object
-			glPushMatrix();						
-			glMultMatrixf(reinterpret_cast<const float*>(&shapePose));
-			if(sleeping)
-			{
-				PxVec4 darkColor = color * 0.25f;
-				glColor4f(darkColor.x, darkColor.y, darkColor.z, 1.0f);
-			}
+			if (isTransparent(shapeColor))
+				transparentQueue.add(h, shapePose, shapeColor, trigger);
 			else
-				glColor4f(color.x, color.y, color.z, 1.0f);
-			renderGeometry(h, color.w < 0.999f);
-			glPopMatrix();
-
-			glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+				renderPosedGeometry(h, shapePose, shapeColor, trigger);
 
 			if(shadows)
 			{
@@ -375,6 +422,8 @@ void renderActors(PxRigidActor** actors, const PxU32 numActors, bool shadows, co
 			}
 		}
 	}
+
+	transparentQueue.render();
 }
 
 void finishRender()

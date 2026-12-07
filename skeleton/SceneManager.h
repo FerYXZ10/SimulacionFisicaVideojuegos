@@ -33,6 +33,9 @@ public:
 	// dt es el tiempo en segundos desde la última actualización.
 	void update(double dt);
 
+	// Llamada una vez por fotograma, después de todos los update() de ese fotograma.
+	void updateFrame();
+
 	// Reenvía eventos de teclado a la escena actual.
 	void keyPress(unsigned char key, const physx::PxTransform& cameraTransform);
 

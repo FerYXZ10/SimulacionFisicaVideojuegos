@@ -37,11 +37,17 @@ public:
 	void setActive(bool active) noexcept;
 	bool isActive() const noexcept;
 	size_t getParticleCount() const noexcept;
-	void addForceGenerator(std::unique_ptr<ForceGenerator> fg);
+	ForceGenerator* addForceGenerator(std::unique_ptr<ForceGenerator> fg, bool active = true);
 	void removeForceGenerator(ForceGenerator* fg);
+	void setForceActive(ForceGenerator* fg, bool active);
+	bool isForceActive(const ForceGenerator* fg) const noexcept;
 	void cleanup() noexcept;
 
 	static float varianceToStdDev(float variance) noexcept;
+
+	// Vector cuyas componentes salen de N(mean_i, stdDev): la salida es la propia distribución, no un ruido sumado a la media.
+	// Si se aleja de limitCenter más de maxDistance, se descarta y se saca otro, así que sigue una normal truncada
+	static Vector3D sampleNormal(std::mt19937& rng, std::normal_distribution<float>& normal, const Vector3D& mean, float stdDev, const Vector3D& limitCenter, float maxDistance);
 
 private:
 	bool active = true;
@@ -50,14 +56,20 @@ private:
 	std::vector<std::unique_ptr<Particle>> particles;
 
 	std::mt19937 rng;
-	std::normal_distribution<float> velDistribution;
-	std::normal_distribution<float> posDistribution;
-	std::uniform_real_distribution<float> lifeTimeDistribution;
+	std::normal_distribution<float> normalDistribution;
+	float posStdDev;
+	float velStdDev;
+	std::uniform_real_distribution<double> lifeTimeDistribution;
 
 	double spawnAccumulator = 0.0;
 
-	std::vector<std::unique_ptr<ForceGenerator>> forceGenerators;
+	struct OwnedForce {
+		std::unique_ptr<ForceGenerator> generator;
+		bool active;
+	};
+	std::vector<OwnedForce> forces;
 	ForceRegistry registry;
+
 
 	void generateParticle();
 };

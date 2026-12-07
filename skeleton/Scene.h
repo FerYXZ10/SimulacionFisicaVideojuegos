@@ -25,6 +25,10 @@ public:
 	// dt: tiempo en segundos transcurrido desde la última actualización.
 	virtual void update(double dt) = 0;
 
+	// Se llama una vez por fotograma, después de todos los pasos de física de ese fotograma.
+	// Si el texto en pantalla se ha marcado con markTextDirty(), lo vuelve a montar con updateDisplayText().
+	virtual void updateFrame();
+
 	// Manejo de pulsación de tecla.
 	// Se recibe la tecla pulsada y la transformada de la cámara para
 	// permitir respuestas dependientes de la orientación/posición de la cámara.
@@ -39,4 +43,14 @@ protected:
 	std::string m_name;
 	std::vector<RenderItem*> m_renderItems;
 	std::deque<physx::PxTransform> m_transforms;
+
+	// Marca el texto en pantalla para que se vuelva a montar en el próximo updateFrame().
+	// Cada escena lo llama donde cambia algo de lo que muestra.
+	void markTextDirty() noexcept { m_textDirty = true; }
+
+	// Monta el texto en pantalla de la escena. Solo lo llama updateFrame() cuando el texto está marcado.
+	virtual void updateDisplayText() {}
+
+private:
+	bool m_textDirty = true;
 };

@@ -4,7 +4,6 @@
 #include "ForceRegistry.h"
 #include "PhysicsConstants.h"
 #include <utility>
-#include <cmath>
 #include <memory>
 class Firework
 {
@@ -36,13 +35,15 @@ public:
 	bool isFinished() const noexcept;
 	size_t getParticleCount() const noexcept;
 
+private:
+	// Solo la usa el constructor, para la gravedad del cohete
 	void addForceGenerator(std::unique_ptr<ForceGenerator> fg);
 
-private:
+
 	Config config;
 	std::mt19937 rng;
-	std::normal_distribution<float> velDistribution;
-	std::normal_distribution<float> posDistribution;
+	std::normal_distribution<float> normalDistribution;
+
 	std::unique_ptr<Particle> rocket;
 	ParticleSystem::Config explosionConfig;
 	std::vector<std::pair<std::unique_ptr<ParticleSystem>, double>> explosions;

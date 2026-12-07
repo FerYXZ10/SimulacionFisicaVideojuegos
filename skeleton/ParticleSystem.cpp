@@ -1,7 +1,15 @@
 ﻿#include "ParticleSystem.h"
 #include <cassert>
 
-ParticleSystem::ParticleSystem(const Config& conf) : config(conf), rng(std::random_device{}()), velDistribution(0.0f, varianceToStdDev(config.velVariance)), posDistribution(0.0f, varianceToStdDev(config.posVariance)), lifeTimeDistribution(0.8f, 1.2f) {
+namespace {
+	// El tiempo de vida de cada partícula sale de U(0.8 * maxLifetime, 1.2 * maxLifetime)
+	constexpr double MIN_LIFETIME_FACTOR = 0.8;
+	constexpr double MAX_LIFETIME_FACTOR = 1.2;
+	// Intentos para sacar una muestra dentro del límite antes de quedarse con el punto válido más cercano
+	constexpr int MAX_SAMPLE_ATTEMPTS = 100;
+}
+
+ParticleSystem::ParticleSystem(const Config& conf) : config(conf), rng(std::random_device{}()), posStdDev(varianceToStdDev(config.posVariance)), velStdDev(varianceToStdDev(config.velVariance)), lifeTimeDistribution(MIN_LIFETIME_FACTOR * config.maxLifetime, MAX_LIFETIME_FACTOR * config.maxLifetime) {
 	assert(config.spawnRate >= 0.0f && "spawnRate cannot be negative");
 	assert(config.maxLifetime >= 0.0 && "maxLifetime cannot be negative (0 = unlimited lifetime)");
 	assert(config.mass > 0.0f && "Particle mass must be positive");
@@ -17,8 +25,10 @@ ParticleSystem::~ParticleSystem() {
 }
 
 void ParticleSystem::tick(double dt) {
-	for (auto& fg : forceGenerators) {
-		fg->tick(dt);
+	for (auto& f : forces) {
+		if (f.active) {
+			f.generator->tick(dt);
+		}
 	}
 }
 
@@ -81,58 +91,93 @@ size_t ParticleSystem::getParticleCount() const noexcept {
 	return particles.size();
 }
 
-void ParticleSystem::addForceGenerator(std::unique_ptr<ForceGenerator> fg) {
+ForceGenerator* ParticleSystem::addForceGenerator(std::unique_ptr<ForceGenerator> fg, bool act) {
 	if (!fg) {
-		return;
+		return nullptr;
 	}
 
-	for (auto& p : particles) {
-		registry.add(p.get(), fg.get());
-	}
-	forceGenerators.push_back(std::move(fg));
+	ForceGenerator* generator = fg.get();
+	forces.push_back({ std::move(fg), false });
+	setForceActive(generator, act);
+	return generator;
 }
 
 void ParticleSystem::removeForceGenerator(ForceGenerator* fg) {
-	auto it = std::find_if(forceGenerators.begin(), forceGenerators.end(), [fg](const std::unique_ptr<ForceGenerator>& owned) { return owned.get() == fg; });
-	if (it != forceGenerators.end()) {
+	auto it = std::find_if(forces.begin(), forces.end(), [fg](const OwnedForce& f) { return f.generator.get() == fg; });
+	if (it != forces.end()) {
 		registry.removeGenerator(fg);
-		forceGenerators.erase(it);
+		forces.erase(it);
 	}
+}
+
+void ParticleSystem::setForceActive(ForceGenerator* fg, bool act) {
+	auto it = std::find_if(forces.begin(), forces.end(), [fg](const OwnedForce& f) { return f.generator.get() == fg; });
+	if (it == forces.end() || it->active == act) {
+		return;
+	}
+
+	it->active = act;
+	if (act) {
+		for (auto& p : particles) {
+			registry.add(p.get(), fg);
+		}
+	}
+	else {
+		registry.removeGenerator(fg);
+	}
+}
+
+bool ParticleSystem::isForceActive(const ForceGenerator* fg) const noexcept {
+	for (const auto& f : forces) {
+		if (f.generator.get() == fg) {
+			return f.active;
+		}
+	}
+	return false;
 }
 
 void ParticleSystem::cleanup() noexcept {
 	registry.clear();
 	particles.clear();
-	forceGenerators.clear();
+	forces.clear();
 }
 
 void ParticleSystem::generateParticle() {
-	Vector3D offset(posDistribution(rng), posDistribution(rng), posDistribution(rng));
-
-	const float mag = offset.magnitude();
-	if (mag > config.maxPosOffset) {
-		offset *= (config.maxPosOffset / mag);
-	}
-
-	const Vector3D pos = config.origin + offset;
-
-	Vector3D vel(config.meanVelocity.x + velDistribution(rng), config.meanVelocity.y + velDistribution(rng), config.meanVelocity.z + velDistribution(rng));
-	if (vel.magnitude() > config.maxVelMagnitude) {
-		vel.normalize();
-		vel *= config.maxVelMagnitude;
-	}
-
-	const double particleLifeTime = config.maxLifetime * lifeTimeDistribution(rng);
+	const Vector3D pos = sampleNormal(rng, normalDistribution, config.origin, posStdDev, config.origin, config.maxPosOffset);
+	const Vector3D vel = sampleNormal(rng, normalDistribution, config.meanVelocity, velStdDev, Vector3D(0.0f, 0.0f, 0.0f), config.maxVelMagnitude);
+	const double particleLifeTime = lifeTimeDistribution(rng);
 
 	auto particle = std::make_unique<Particle>(pos, vel, config.damping, physx::PxSphereGeometry(config.radius), config.color, particleLifeTime, config.mass);
 
-	for (auto& fg : forceGenerators) {
-		registry.add(particle.get(), fg.get());
+	for (auto& f : forces) {
+		if (f.active) {
+			registry.add(particle.get(), f.generator.get());
+		}
 	}
 	particles.push_back(std::move(particle));
 }
 
+
 float ParticleSystem::varianceToStdDev(float variance) noexcept {
 	constexpr float MIN_STD_DEV = 1e-4f;
 	return variance > 0.0f ? std::max<float>(std::sqrt(variance), MIN_STD_DEV) : MIN_STD_DEV;
+}
+
+Vector3D ParticleSystem::sampleNormal(std::mt19937& rng, std::normal_distribution<float>& normal, const Vector3D& mean, float stdDev, const Vector3D& limitCenter, float maxDistance) {
+	if (maxDistance <= 0.0f) {
+		return limitCenter;
+	}
+
+	const float maxDistanceSq = maxDistance * maxDistance;
+	Vector3D sample = mean;
+	for (int attempt = 0; attempt < MAX_SAMPLE_ATTEMPTS; ++attempt) {
+		sample = Vector3D(normal(rng, std::normal_distribution<float>::param_type(mean.x, stdDev)), normal(rng, std::normal_distribution<float>::param_type(mean.y, stdDev)), normal(rng, std::normal_distribution<float>::param_type(mean.z, stdDev)));
+		const Vector3D distance = sample - limitCenter;
+		if (distance.dot(distance) <= maxDistanceSq) {
+			return sample;
+		}
+	}
+
+	// Solo se llega aquí si la media está fuera del límite o la varianza es enorme: se usa el punto válido más cercano
+	return limitCenter + (sample - limitCenter).normalized() * maxDistance;
 }

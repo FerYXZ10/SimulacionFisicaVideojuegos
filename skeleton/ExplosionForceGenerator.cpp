@@ -1,4 +1,5 @@
 ﻿#include "ExplosionForceGenerator.h"
+#include <cmath>
 
 namespace {
 	constexpr double LIFETIME_IN_TAUS = 4.0;
@@ -20,8 +21,12 @@ Vector3D ExplosionForceGenerator::computeExplosionForce(const Vector3D& position
 	return rel * factor1 * factor2;
 }
 
-void ExplosionForceGenerator::tick(double dt) {
+void ExplosionForceGenerator::tick(double dt) noexcept {
 	elapsedTime += dt;
+}
+
+void ExplosionForceGenerator::reset() noexcept {
+	elapsedTime = 0.0;
 }
 
 bool ExplosionForceGenerator::isFinished() const noexcept {
@@ -29,9 +34,6 @@ bool ExplosionForceGenerator::isFinished() const noexcept {
 }
 
 void ExplosionForceGenerator::updateForce(Particle* p) noexcept {
-	if (p->getMass() <= 0.0f) {
-		return;
-	}
 
 	if (isFinished()) {
 		return;

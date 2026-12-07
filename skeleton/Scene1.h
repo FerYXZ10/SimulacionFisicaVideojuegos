@@ -17,7 +17,7 @@ private:
 
 	void fire(const Projectile::Config& config, GravityForceGenerator* gravity, const physx::PxGeometry& geo, const physx::PxTransform& camera);
 
-	void updateDisplayText();
+	void updateDisplayText() override;
 
 public:
 	explicit Scene1(std::string name) : Scene(std::move(name)) {}

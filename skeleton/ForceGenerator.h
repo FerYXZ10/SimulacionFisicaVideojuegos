@@ -12,6 +12,9 @@ public:
 	ForceGenerator(const ForceGenerator&) = delete;
 	ForceGenerator& operator=(const ForceGenerator&) = delete;
 
+	// Avanza en el tiempo el estado propio del generador.
+	// La llama una vez por paso el dueño del generador, antes de calcular las fuerzas; el ForceRegistry no la llama.
+	// Así un generador compartido entre varios registros avanza una sola vez por paso.
 	virtual void tick(double dt) { PX_UNUSED(dt); }
 	virtual void updateForce(Particle* p) = 0;
 

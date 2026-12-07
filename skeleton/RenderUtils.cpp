@@ -1,4 +1,5 @@
-#include <vector>
+﻿#include <vector>
+#include <algorithm>
 
 #include "PxPhysicsAPI.h"
 
@@ -71,6 +72,15 @@ void idleCallback()
 	glutPostRedisplay();
 }
 
+PxTransform getItemPose(const RenderItem& obj)
+{
+	if (obj.transform)
+		return *obj.transform;
+	if (obj.actor)
+		return obj.actor->getGlobalPose();
+	return PxTransform(PxIdentity);
+}
+
 float stepTime = 0.0f;
 //#define FIXED_STEP
 
@@ -97,22 +107,21 @@ void renderCallback()
 
 	startRender(sCamera->getEye(), sCamera->getDir());
 
-	//fprintf(stderr, "Num Render Items: %d\n", static_cast<int>(gRenderItems.size()));
-	for (auto it = gRenderItems.begin(); it != gRenderItems.end(); ++it)
+	static TransparentQueue transparentQueue;
+	transparentQueue.begin(sCamera->getEye(), sCamera->getDir());
+
+	for (const RenderItem* obj : gRenderItems)
 	{
-		const RenderItem* obj = (*it);
-		auto objTransform = obj->transform;
-		if (!objTransform)
+		const PxTransform pose = getItemPose(*obj);
+		if (isTransparent(obj->color))
 		{
-			auto actor = obj->actor;
-			if (actor)
-			{
-				renderShape(*obj->shape, actor->getGlobalPose(), obj->color);
-				continue;
-			}
+			transparentQueue.add(obj->shape->getGeometry(), PxMat44(pose), obj->color, obj->shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE);
+			continue;
 		}
-		renderShape(*obj->shape, objTransform ? *objTransform : physx::PxTransform(PxIdentity), obj->color);
+		renderShape(*obj->shape, pose, obj->color);
 	}
+
+	transparentQueue.render();
 
 	//PxScene* scene;
 	//PxGetPhysics().getScenes(&scene, 1);
@@ -121,7 +130,7 @@ void renderCallback()
 	//{
 	//	std::vector<PxRigidActor*> actors(nbActors);
 	//	scene->getActors(PxActorTypeFlag::eRIGID_DYNAMIC | PxActorTypeFlag::eRIGID_STATIC, reinterpret_cast<PxActor**>(&actors[0]), nbActors);
-	//	renderActors(&actors[0], static_cast<PxU32>(actors.size()), true, Vector4(1.0f, 0.0f, 0.0f, 1.0f));
+	//	renderActors(&actors[0], static_cast<PxU32>(actors.size()), sCamera->getEye(), sCamera->getDir(), true, Vector4(1.0f, 0.0f, 0.0f, 1.0f));
 	//}
 
 	finishRender();
@@ -163,7 +172,8 @@ void RegisterRenderItem(const RenderItem* _item)
 void DeregisterRenderItem(const RenderItem* _item)
 {
 	auto it = find(gRenderItems.begin(), gRenderItems.end(), _item);
-	gRenderItems.erase(it);
+	if (it != gRenderItems.end())
+		gRenderItems.erase(it);
 }
 
 double GetLastTime()

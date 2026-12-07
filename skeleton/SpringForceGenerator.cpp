@@ -9,7 +9,7 @@ SpringForceGenerator::SpringForceGenerator(float _k, float restingL, Particle* a
 
 void SpringForceGenerator::updateForce(Particle* p) {
 	const Particle* other = otherEnd(p);
-	if (other == nullptr || p->getStatic() || p->getMass() <= 0.0f) {
+	if (other == nullptr || p->getStatic()) {
 		return;
 	}
 
@@ -23,7 +23,7 @@ void SpringForceGenerator::updateForce(Particle* p) {
 
 	const float elasticForce = -k * (currentLength - restingLength);
 
-	const float mEff = other->getStatic() ? p->getMass() : (p->getMass() * other->getMass()) / (p->getMass() + other->getMass());
+	const float mEff = 1.0f / (p->getInverseMass() + other->getInverseMass());
 	const float b = dampingRatio * criticalDamping(mEff);
 	const Vector3D relativeVel = p->getVel() - other->getVel();
 

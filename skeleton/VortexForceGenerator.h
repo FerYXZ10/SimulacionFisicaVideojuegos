@@ -3,7 +3,8 @@
 class VortexForceGenerator : public WindForceGenerator
 {
 public:
-	VortexForceGenerator(const Vector3D& cent, float radius, float str, float k1, float k2) noexcept;
+	VortexForceGenerator(const Vector3D& cent, float radius, float str, float k1, float k2PerArea) noexcept;
+
 
 protected:
 	Vector3D computeWindVel(const Vector3D& position) const noexcept override;

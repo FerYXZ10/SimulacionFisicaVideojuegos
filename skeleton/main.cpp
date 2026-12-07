@@ -13,6 +13,7 @@
 
 #include <PxPhysicsAPI.h>
 #include <vector>
+#include <algorithm>
 
 #include "core.hpp"
 #include "RenderUtils.hpp"
@@ -26,6 +27,7 @@
 #include "Scene1.h"
 #include "Scene2.h"
 #include "Scene3.h"
+#include "Scene4.h"
 
 #include <foundation/PxSimpleTypes.h>
 #include <PxPhysicsVersion.h> // <- Macros for PhysX version checking
@@ -59,6 +61,7 @@ ContactReportCallback gContactReportCallback;
 
 // Global variables for physics timing. We use a fixed timestep for physics simulation, and accumulate time to determine when to step the physics simulation.
 double gPhysicsTimeAccumulator = 0.0;
+const double gMaxAccumulatedTime = 0.25;
 const double gFixedTimestep = 1.0 / 60.0;
 
 
@@ -113,6 +116,7 @@ void initPhysics(bool interactive)
 	SceneManager::instance().registerScene<Scene1>("Escena1");
 	SceneManager::instance().registerScene<Scene2>("Escena2");
 	SceneManager::instance().registerScene<Scene3>("Escena3");
+	SceneManager::instance().registerScene<Scene4>("Escena4");
 	// Cargar la escena inicial
 	SceneManager::instance().changeScene("EscenaVacia");
 	
@@ -129,6 +133,8 @@ void stepPhysics(bool interactive, double t)
 
 	// Accumulate time and step the physics simulation in fixed timesteps
 	gPhysicsTimeAccumulator += t;
+
+	gPhysicsTimeAccumulator = std::min<double>(gPhysicsTimeAccumulator, gMaxAccumulatedTime);
 
 	// Step the physics simulation in fixed timesteps
 	// This loop allows for multiple physics steps if the accumulated time exceeds the fixed timestep
@@ -149,6 +155,8 @@ void stepPhysics(bool interactive, double t)
 
 		SceneManager::instance().update(gFixedTimestep);
 	}
+
+	SceneManager::instance().updateFrame();
 }
 
 

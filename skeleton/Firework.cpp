@@ -1,4 +1,5 @@
 ﻿#include "Firework.h"
+#include <cmath>
 #include <cassert>
 
 namespace {
@@ -7,7 +8,7 @@ namespace {
 	constexpr double EXPLOSION_SPAWN_TIME = 0.05; // Tiempo durante el que emite la explosión
 }
 
-Firework::Firework(const Config& conf, const ParticleSystem::Config& explConfig) : config(conf), rng(std::random_device{}()), velDistribution(0.0f, ParticleSystem::varianceToStdDev(config.velVariance)), posDistribution(0.0f, ParticleSystem::varianceToStdDev(config.posVariance)), rocket(nullptr), explosionConfig(explConfig)
+Firework::Firework(const Config& conf, const ParticleSystem::Config& explConfig) : config(conf), rng(std::random_device{}()), rocket(nullptr), explosionConfig(explConfig)
 {
 	assert(config.gravity > 0.0f && "Firework gravity must be positive");
 	assert(config.explosionMaxDistance > 0.0f && "Firework explosionMaxDistance must be positive");
@@ -17,20 +18,9 @@ Firework::Firework(const Config& conf, const ParticleSystem::Config& explConfig)
 	assert(config.maxPosOffset >= 0.0f && "maxPosOffset cannot be negative");
 	assert(config.damping >= 0.0f && config.damping <= 1.0f && "Damping must be between 0 and 1");
 
-	Vector3D offset(posDistribution(rng), posDistribution(rng), posDistribution(rng));
+	const Vector3D pos = ParticleSystem::sampleNormal(rng, normalDistribution, config.origin, ParticleSystem::varianceToStdDev(config.posVariance), config.origin, config.maxPosOffset);
+	const Vector3D vel = ParticleSystem::sampleNormal(rng, normalDistribution, config.meanVelocity, ParticleSystem::varianceToStdDev(config.velVariance), Vector3D(0.0f, 0.0f, 0.0f), config.maxVelMagnitude);
 
-	const float mag = offset.magnitude();
-	if (mag > config.maxPosOffset) {
-		offset *= (config.maxPosOffset / mag);
-	}
-
-	const Vector3D pos = config.origin + offset;
-
-	Vector3D vel(config.meanVelocity.x + velDistribution(rng), config.meanVelocity.y + velDistribution(rng), config.meanVelocity.z + velDistribution(rng));
-	if (vel.magnitude() > config.maxVelMagnitude) {
-		vel.normalize();
-		vel *= config.maxVelMagnitude;
-	}
 
 	const double lifeTime = config.gravity > 0.0f ? std::abs(vel.y / config.gravity) : FALLBACK_LIFE_TIME;
 

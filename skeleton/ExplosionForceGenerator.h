@@ -1,12 +1,14 @@
 ﻿#pragma once
 #include "ForceGenerator.h"
-#include <cmath>
 class ExplosionForceGenerator : public ForceGenerator
 {
 public:
 	ExplosionForceGenerator(const Vector3D& center, float rad, float _k, float tau) noexcept;
-	void tick(double dt) override;
+	void tick(double dt) noexcept override;
 	bool isFinished() const noexcept;
+	// Vuelve a empezar la explosión desde t = 0
+	void reset() noexcept;
+
 	void updateForce(Particle* p) noexcept override;
 
 private:

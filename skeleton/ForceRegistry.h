@@ -5,7 +5,7 @@
 class ForceRegistry
 {
 public:
-	ForceRegistry() = default;
+	ForceRegistry() noexcept = default;
 	~ForceRegistry();
 
 	ForceRegistry(const ForceRegistry&) = delete;

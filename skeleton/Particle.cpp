@@ -20,7 +20,7 @@ void Particle::integrateEuler(double t) {
 	const float ft = static_cast<float>(t);
 	prevPos = pos;
 	pos.p += vel * ft;
-	vel = vel * std::pow(damping, ft) + (forceAccumulator / mass) * ft;
+	vel = vel * std::pow(damping, ft) + (forceAccumulator * inverseMass) * ft;
 }
 
 void Particle::integrateSemiImplicitEuler(double t) {
@@ -29,7 +29,7 @@ void Particle::integrateSemiImplicitEuler(double t) {
 	}
 	const float ft = static_cast<float>(t);
 	prevPos = pos;
-	vel = vel * std::pow(damping, ft) + (forceAccumulator / mass) * ft;
+	vel = vel * std::pow(damping, ft) + (forceAccumulator * inverseMass) * ft;
 	pos.p += vel * ft;
 }
 
@@ -40,14 +40,14 @@ void Particle::integrateVerlet(double t) {
 	const float ft = static_cast<float>(t);
 	if (isFirstIntegration) {
 		prevPos = pos;
-		vel = vel * std::pow(damping, ft) + (forceAccumulator / mass) * ft;
+		vel = vel * std::pow(damping, ft) + (forceAccumulator * inverseMass) * ft;
 		pos.p += vel * ft;
 		isFirstIntegration = false;
 	}
 	else {
 		Vector3D vel_implicit = (pos.p - prevPos.p) / ft;
 		vel_implicit *= static_cast<float>(std::pow(damping, ft));
-		const Vector3D a(forceAccumulator / mass);
+		const Vector3D a(forceAccumulator * inverseMass);
 		vel = vel_implicit + a * ft;
 		const Vector3D newPos = pos.p + vel_implicit * ft + a * ft * ft;
 		prevPos = pos;
@@ -95,9 +95,15 @@ float Particle::getMass() const noexcept {
 }
 
 void Particle::setMass(float _mass) noexcept {
+	assert(_mass > 0.0f && "Particle mass must be positive");
 	if (_mass > 0.0f) {
 		mass = _mass;
+		inverseMass = 1.0f / _mass;
 	}
+}
+
+float Particle::getInverseMass() const noexcept {
+	return isStatic ? 0.0f : inverseMass;
 }
 
 bool Particle::getStatic() const noexcept {
@@ -119,7 +125,80 @@ void Particle::setStatic(bool _static) noexcept {
 	isFirstIntegration = true;
 }
 
-void Particle::resetState(const Vector3D& position, const Vector3D& velocity) {
+float Particle::getVolume() const {
+	const physx::PxGeometryHolder geometry = renderItem->shape->getGeometry();
+	switch (geometry.getType()) {
+		case physx::PxGeometryType::eBOX: {
+			const physx::PxVec3& e = geometry.box().halfExtents;
+			return 8.0f * e.x * e.y * e.z;
+		}
+		case physx::PxGeometryType::eSPHERE: {
+			const float r = geometry.sphere().radius;
+			return 4.0f / 3.0f * physx::PxPi * r * r * r;
+		}
+		case physx::PxGeometryType::eCAPSULE: {
+			const float r = geometry.capsule().radius;
+			return physx::PxPi * r * r * 2.0f * geometry.capsule().halfHeight + 4.0f / 3.0f * physx::PxPi * r * r * r;
+		}
+		case physx::PxGeometryType::ePLANE:
+		case physx::PxGeometryType::eCONVEXMESH:
+		case physx::PxGeometryType::eTRIANGLEMESH:
+		case physx::PxGeometryType::eHEIGHTFIELD:
+		case physx::PxGeometryType::eGEOMETRY_COUNT:
+		case physx::PxGeometryType::eINVALID:
+		default:
+			return 0.0f;
+	}
+}
+
+float Particle::getHeight() const {
+	const physx::PxGeometryHolder geometry = renderItem->shape->getGeometry();
+	switch (geometry.getType()) {
+		case physx::PxGeometryType::eBOX:
+			return 2.0f * geometry.box().halfExtents.y;
+		case physx::PxGeometryType::eSPHERE:
+			return 2.0f * geometry.sphere().radius;
+		case physx::PxGeometryType::eCAPSULE:
+			return 2.0f * geometry.capsule().radius;
+		case physx::PxGeometryType::ePLANE:
+		case physx::PxGeometryType::eCONVEXMESH:
+		case physx::PxGeometryType::eTRIANGLEMESH:
+		case physx::PxGeometryType::eHEIGHTFIELD:
+		case physx::PxGeometryType::eGEOMETRY_COUNT:
+		case physx::PxGeometryType::eINVALID:
+		default:
+			return 0.0f;
+	}
+}
+
+float Particle::getCrossSectionArea() const {
+	const physx::PxGeometryHolder geometry = renderItem->shape->getGeometry();
+	switch (geometry.getType()) {
+		case physx::PxGeometryType::eBOX: {
+			const physx::PxVec3& e = geometry.box().halfExtents;
+			return 4.0f * e.x * e.z;
+		}
+		case physx::PxGeometryType::eSPHERE: {
+			const float r = geometry.sphere().radius;
+			return physx::PxPi * r * r;
+		}
+		case physx::PxGeometryType::eCAPSULE: {
+			const float r = geometry.capsule().radius;
+			return 4.0f * r * geometry.capsule().halfHeight + physx::PxPi * r * r;
+		}
+		case physx::PxGeometryType::ePLANE:
+		case physx::PxGeometryType::eCONVEXMESH:
+		case physx::PxGeometryType::eTRIANGLEMESH:
+		case physx::PxGeometryType::eHEIGHTFIELD:
+		case physx::PxGeometryType::eGEOMETRY_COUNT:
+		case physx::PxGeometryType::eINVALID:
+		default:
+			return 0.0f;
+	}
+}
+
+void Particle::resetState(
+const Vector3D& position, const Vector3D& velocity) {
 	pos.p = position;
 	prevPos = pos;
 	aliveTime = 0.0;

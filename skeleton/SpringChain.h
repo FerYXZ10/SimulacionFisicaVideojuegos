@@ -39,6 +39,9 @@ public:
 	void setAnchorStatic(bool isStatic) noexcept;
 	bool isAnchorStatic() const noexcept;
 
+	// Altura (y) de la partícula más baja de la cadena
+	float getLowestY() const noexcept;
+
 	void applyImpulseToEnd(const Vector3D& force, double duration) noexcept;
 
 	void addGlobalForce(ForceGenerator* force);

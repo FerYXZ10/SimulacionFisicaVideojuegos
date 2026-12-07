@@ -1,4 +1,4 @@
-// This code contains NVIDIA Confidential Information and is disclosed to you
+﻿// This code contains NVIDIA Confidential Information and is disclosed to you
 // under a form of NVIDIA software license agreement provided separately to you.
 //
 // Notice
@@ -48,18 +48,46 @@
 #error platform not supported.
 #endif
 #include <string>
+#include <vector>
 
 extern std::string display_text;
 
 namespace Snippets
 {
+constexpr float OPAQUE_ALPHA_THRESHOLD = 0.999f;
+inline bool isTransparent(const physx::PxVec4& color) { return color.w < OPAQUE_ALPHA_THRESHOLD; }
+
 void setupDefaultWindow(const char* name);
 void setupDefaultRenderState();
 
 void startRender(const physx::PxVec3& cameraEye, const physx::PxVec3& cameraDir, physx::PxReal nearClip = 1.f, physx::PxReal farClip = 10000.f);
+void renderPosedGeometry(const physx::PxGeometryHolder& h, const physx::PxMat44& pose, const physx::PxVec4& color, bool trigger);
 void renderShape(const physx::PxShape& shape, const physx::PxTransform& transform, const physx::PxVec4& color);
-void renderActors(physx::PxRigidActor** actors, const physx::PxU32 numActors, bool shadows = false, const physx::PxVec4 & color = physx::PxVec4(0.0f, 0.75f, 0.0f, 1.0f));
+void renderActors(physx::PxRigidActor** actors, const physx::PxU32 numActors, const physx::PxVec3& cameraEye, const physx::PxVec3& cameraDir, bool shadows = false, const physx::PxVec4 & color = physx::PxVec4(0.0f, 0.75f, 0.0f, 1.0f));
 void finishRender();
+
+class TransparentQueue
+{
+public:
+	void begin(const physx::PxVec3& cameraEye, const physx::PxVec3& cameraDir);
+	void add(const physx::PxGeometryHolder& h, const physx::PxMat44& pose, const physx::PxVec4& color, bool trigger);
+	void render();
+
+private:
+	struct Item
+	{
+		float depth;
+		physx::PxGeometryHolder geometry;
+		physx::PxMat44 pose;
+		physx::PxVec4 color;
+		bool trigger;
+	};
+
+	std::vector<Item> items;
+	physx::PxVec3 eye = physx::PxVec3(0.0f);
+	physx::PxVec3 dir = physx::PxVec3(0.0f, 0.0f, -1.0f);
+};
+
 void drawText(const std::string& text, int x, int y);
 }
 

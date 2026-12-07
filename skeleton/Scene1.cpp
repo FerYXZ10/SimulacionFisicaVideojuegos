@@ -20,8 +20,6 @@ void Scene1::init() {
 	m_pistolGravity = makeSimulatedGravity(PISTOL_CONFIG);
 	m_canonGravity = makeSimulatedGravity(CANON_CONFIG);
 
-	updateDisplayText();
-
 	// Suelo
 	physx::PxShape* floorShape = CreateShape(physx::PxBoxGeometry(50.0f, 1.0f, 50.0f));
 	m_transforms.push_back(physx::PxTransform(physx::PxVec3(0.0f, -1.0f, 0.0f)));
@@ -46,6 +44,13 @@ void Scene1::update(double dt) {
 		projectile->clearForces();
 	}
 
+	// Cada generador lo avanza en el tiempo su dueño, una vez por paso
+	if (m_pistolGravity) {
+		m_pistolGravity->tick(dt);
+	}
+	if (m_canonGravity) {
+		m_canonGravity->tick(dt);
+	}
 	m_registry.updateForces();
 
 	for (auto& projectile : m_projectiles) {
@@ -61,7 +66,7 @@ void Scene1::update(double dt) {
 	m_projectiles.erase(std::remove_if(m_projectiles.begin(), m_projectiles.end(), [](const std::unique_ptr<Projectile>& p) noexcept { return p->getPosition().y < REMOVE_BELOW_Y; }), m_projectiles.end());
 
 	if (m_projectiles.size() != before) {
-		updateDisplayText();
+		markTextDirty();
 	}
 }
 
@@ -70,13 +75,11 @@ void Scene1::keyPress(unsigned char key, const physx::PxTransform& camera) {
 		case 'f':
 		case 'F':
 			fire(PISTOL_CONFIG, m_pistolGravity.get(), physx::PxSphereGeometry(1.0f), camera);
-			updateDisplayText();
 			break;
 
 		case 'j':
 		case 'J':
 			fire(CANON_CONFIG, m_canonGravity.get(), physx::PxSphereGeometry(2.0f), camera);
-			updateDisplayText();
 			break;
 
 		default:
@@ -110,6 +113,7 @@ void Scene1::fire(const Projectile::Config& config, GravityForceGenerator* gravi
 
 	m_registry.add(projectile.get(), gravity);
 	m_projectiles.push_back(std::move(projectile));
+	markTextDirty();
 }
 
 void Scene1::updateDisplayText() {

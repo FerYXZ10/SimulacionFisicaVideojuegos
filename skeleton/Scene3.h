@@ -1,6 +1,5 @@
 ﻿#pragma once
 #include "Scene.h"
-#include <algorithm>
 #include <memory>
 #include "Particle.h"
 #include "ForceRegistry.h"
@@ -18,8 +17,9 @@ private:
 	double impulseTimerSetup = 0.0;
 	double impulseTimerPair = 0.0;
 	IntegrationMethod integrationMethod = IntegrationMethod::Verlet;
-	bool windActive = false;
-	bool gravityPairActive = false;
+	bool windPairActive = false; // Viento sobre el par (cada cadena tiene el suyo en ChainSetup::windActive)
+	bool gravityActive = false; // Gravedad del muelle anclado, la pareja y la cadena, que se activa a la vez con H
+
 	int windDirIndex = 0;
 
 	struct SpringSetup {
@@ -53,7 +53,7 @@ private:
 	struct ChainSetup {
 		std::unique_ptr<SpringChain> chain;
 		SpringChain::Config config;
-		int spacingIndex = 1;
+		int spacingIndex = 0;
 		int restIndex = 0;
 		int kIndex = 2;
 		int zetaIndex = 2;
@@ -68,12 +68,14 @@ private:
 
 	void registerPairSpring(const SpringPair& pair);
 	void setPairForce(ForceGenerator* fg, bool active);
+	void setGravityActive(bool active);
 
 	void resetSetup();
 	void resetPair();
 	void resetChain();
 
-	void updateDisplayText();
+	void updateDisplayText() override;
+
 public:
 	explicit Scene3(std::string name) : Scene(std::move(name)) {}
 

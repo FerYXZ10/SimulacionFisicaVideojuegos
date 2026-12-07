@@ -27,8 +27,14 @@ public:
 	Vector3D getVel() const noexcept;
 	float getMass() const noexcept;
 	void setMass(float _mass) noexcept;
+	float getInverseMass() const noexcept;
 	bool getStatic() const noexcept;
 	void setStatic(bool _static) noexcept;
+
+	float getVolume() const;
+	float getHeight() const;
+	float getCrossSectionArea() const; // Área de la sección horizontal (m^2)
+
 
 	void resetState(const Vector3D& position, const Vector3D& velocity = Vector3D(0.0f, 0.0f, 0.0f));
 
@@ -48,8 +54,6 @@ protected:
 	double aliveTime = 0.0;
 	double maxLifeTime = 0.0;
 
-	float mass = 1.0f;
-
 	bool isStatic = false;
 
 	Vector3D forceAccumulator = Vector3D(0.0f, 0.0f, 0.0f);
@@ -62,5 +66,8 @@ private:
 	friend class ForceRegistry;
 
 	int forceRegistrations = 0;
+
+	float mass = 1.0f;
+	float inverseMass = 1.0f;
 };
 

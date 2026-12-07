@@ -53,6 +53,12 @@ void SceneManager::update(double dt) {
 	}
 }
 
+void SceneManager::updateFrame() {
+	if (m_currentScene) {
+		m_currentScene->updateFrame();
+	}
+}
+
 // Reenvía eventos de teclado a la escena actual. Mantener este método simple
 // permite centralizar atajos globales si se desea en el futuro.
 void SceneManager::keyPress(unsigned char key, const physx::PxTransform& cameraTransform) {
@@ -63,6 +69,7 @@ void SceneManager::keyPress(unsigned char key, const physx::PxTransform& cameraT
 		case '1': changeScene("Escena1"); return;
 		case '2': changeScene("Escena2"); return;
 		case '3': changeScene("Escena3"); return;
+		case '4': changeScene("Escena4"); return;
 		default:
 			// Si no es una tecla de navegación global, se la pasamos a la escena activa
 			if (m_currentScene != nullptr) {

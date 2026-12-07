@@ -1,4 +1,7 @@
 ﻿#include "SpringChain.h"
+#include "PhysicsConstants.h"
+#include <algorithm>
+#include <limits>
 
 SpringChain::SpringChain(const Config& config) : k(config.k), dampingRatio(config.dampingRatio)
 {
@@ -19,9 +22,15 @@ void SpringChain::update(double dt, IntegrationMethod integrationMethod) {
 		p->clearForces();
 	}
 
+	// La cadena solo avanza en el tiempo los generadores que posee (sus enlaces)
+	// Las fuerzas globales las avanza su dueño, aunque se registren aquí
+	for (const auto& l : links) {
+		l.spring->tick(dt);
+		l.band->tick(dt);
+	}
 	registry.updateForces();
 
-	if (impulseTimer > 0.0) {
+	if (impulseTimer > IMPULSE_TIMER_EPSILON) {
 		particles.back()->addForce(impulseForce);
 		impulseTimer -= dt;
 	}
@@ -57,6 +66,14 @@ float SpringChain::getK() const noexcept {
 
 bool SpringChain::isUsingBand() const noexcept {
 	return useBand;
+}
+
+float SpringChain::getLowestY() const noexcept {
+	float lowest = (std::numeric_limits<float>::max)();
+	for (const auto& p : particles) {
+		lowest = std::min<float>(lowest, p->getPosition().y);
+	}
+	return lowest;
 }
 
 int SpringChain::getNumParticles() const noexcept {
