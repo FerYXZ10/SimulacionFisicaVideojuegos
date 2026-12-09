@@ -20,3 +20,7 @@ void Scene::cleanup() {
 
 	m_transforms.clear();
 }
+
+void Scene::markTextDirty() noexcept {
+	m_textDirty = true;
+}

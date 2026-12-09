@@ -159,8 +159,8 @@ void Scene4::keyPress(unsigned char key, const physx::PxTransform& camera) {
 			body->setMass(MASS_VALUES.at(massIndex));
 			break;
 
-		case 'c':
-		case 'C':
+		case 't':
+		case 'T':
 			volumeIndex = nextIndex(volumeIndex, VOLUME_VALUES);
 			createBody(body->getPosition(), body->getVel());
 			break;
@@ -267,7 +267,7 @@ void Scene4::updateDisplayText() {
 
 	std::string text;
 	text += std::string("Escena 4 | Flotacion | Integrador: ") + integrationName(integrationMethod) + " [M]\n";
-	text += "Cubo: m = " + formatFloat(mass, 0) + "kg [P]  V = " + formatFloat(volume, 3) + "m3 (lado " + formatFloat(body->getHeight(), 2) + "m) [C]  d_o = " + formatFloat(objectDensity, 0) + "kg/m3\n";
+	text += "Cubo: m = " + formatFloat(mass, 0) + "kg [P]  V = " + formatFloat(volume, 3) + "m3 (lado " + formatFloat(body->getHeight(), 2) + "m) [T]  d_o = " + formatFloat(objectDensity, 0) + "kg/m3\n";
 	text += std::string("Liquido: ") + liquid.name + " d_l = " + formatFloat(liquidDensity, 0) + "kg/m3 [L]  rozamiento " + dragModeName(dragMode) + ": k1 = " + formatFloat(buoyancy->getDragK1(body.get()), 0) + "kg/s  k2 = " + formatFloat(buoyancy->getDragK2(body.get()), 0) + "kg/m (A = "
  + formatFloat(body->getCrossSectionArea(), 2) + "m2) [F]\n";
 

@@ -29,6 +29,10 @@
 #include "Scene3.h"
 #include "Scene4.h"
 
+#include "Practica5/EscenaSolidosRigidos.h"
+#include "Practica5/EjerciciosCuaterniones.h"
+#include "Practica5/EscenaJoints.h"
+
 #include <foundation/PxSimpleTypes.h>
 #include <PxPhysicsVersion.h> // <- Macros for PhysX version checking
 
@@ -58,6 +62,10 @@ PxPvd*                  gPvd        = NULL;
 PxDefaultCpuDispatcher*	gDispatcher = NULL;
 PxScene*				gScene      = NULL;
 ContactReportCallback gContactReportCallback;
+
+EscenaSolidosRigidos gEscenaP5;
+EjerciciosCuaterniones gEjerciciosP5;
+EscenaJoints gJointsP5;
 
 // Global variables for physics timing. We use a fixed timestep for physics simulation, and accumulate time to determine when to step the physics simulation.
 double gPhysicsTimeAccumulator = 0.0;
@@ -108,6 +116,10 @@ void initPhysics(bool interactive)
 	sceneDesc.simulationEventCallback = &gContactReportCallback;
 	gScene = gPhysics->createScene(sceneDesc);
 
+	gEscenaP5.init(gPhysics, gScene);
+	gEjerciciosP5.init(gPhysics, gScene);
+	gJointsP5.init(gPhysics, gScene);
+
 	//projectile = new Projectile(Vector3D(0.0f, 10.0f, 0.0f), Vector3D(300.0f, 0.0f, 0.0f), 1.0f, 15.0f, 0.008f, 9.81f);
 
 	// Registrar las prácticas/escenas del curso
@@ -122,6 +134,36 @@ void initPhysics(bool interactive)
 	
 }
 
+
+// Los módulos de la Práctica 5 no son escenas del SceneManager: mientras alguno está activo, su texto sustituye al de
+// la escena (si hay varios activos, salen todos). Al desactivarlos todos, la escena vuelve a escribir el suyo
+static void mostrarTextoPractica5()
+{
+	static bool mostrandoTexto = false;
+
+	std::string texto;
+	for (const std::string& parte : { gEscenaP5.getTexto(), gEjerciciosP5.getTexto(), gJointsP5.getTexto() }) {
+		if (parte.empty()) {
+			continue;
+		}
+		if (!texto.empty()) {
+			texto += "\n";
+		}
+		texto += parte;
+	}
+
+	if (!texto.empty()) {
+		display_text = texto;
+		mostrandoTexto = true;
+	}
+	else if (mostrandoTexto) {
+		if (Scene* escena = SceneManager::instance().getCurrentScene()) {
+			escena->markTextDirty();
+			escena->updateFrame();
+		}
+		mostrandoTexto = false;
+	}
+}
 
 // Function to configure what happens in each step of physics
 // interactive: true if the game is rendering, false if it offline
@@ -140,6 +182,9 @@ void stepPhysics(bool interactive, double t)
 	// This loop allows for multiple physics steps if the accumulated time exceeds the fixed timestep
 	while (gPhysicsTimeAccumulator >= gFixedTimestep)
 	{
+		gEscenaP5.update(static_cast<float>(gFixedTimestep));
+		gJointsP5.update(static_cast<float>(gFixedTimestep));
+
 		// simulate() arranca la simulación de forma asíncrona en el hilo de físicas
 		gScene->simulate(static_cast<PxReal>(gFixedTimestep));
 
@@ -157,6 +202,8 @@ void stepPhysics(bool interactive, double t)
 	}
 
 	SceneManager::instance().updateFrame();
+	// Después del texto de la escena, para que el de la Práctica 5 se vea
+	mostrarTextoPractica5();
 }
 
 
@@ -171,6 +218,10 @@ void cleanupPhysics(bool interactive)
 	}*/
 
 	SceneManager::instance().shutdown();
+
+	gEscenaP5.cleanup();
+	gEjerciciosP5.cleanup();
+	gJointsP5.cleanup();
 	 
 	// Clean scene and dispatcher first to avoid memory leaks
 	if (gScene) {
@@ -218,6 +269,20 @@ void keyPress(unsigned char key, const PxTransform& camera)
 	PX_UNUSED(camera);
 
 	SceneManager::instance().keyPress(key, camera);
+
+	// La escena de sólidos (Y) y los cuaterniones (C) usan los dos las teclas 1-9: solo puede estar activo uno.
+	// Al activar uno se desactiva el otro. La bisagra (U) solo usa su tecla y puede convivir con los dos
+	const unsigned char tecla = static_cast<unsigned char>(toupper(key));
+	if (tecla == 'Y' && !gEscenaP5.isActiva()) {
+		gEjerciciosP5.desactivar();
+	}
+	else if (tecla == 'C' && !gEjerciciosP5.isActiva()) {
+		gEscenaP5.desactivar();
+	}
+
+	gEscenaP5.keyPress(key);
+	gEjerciciosP5.keyPress(key);
+	gJointsP5.keyPress(key);
 
 	/*switch (key) {
 		case 'u':

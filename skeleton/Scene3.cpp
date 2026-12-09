@@ -264,8 +264,7 @@ void Scene3::keyPress(unsigned char key, const physx::PxTransform& camera) {
 				break;
 			}
 
-			case 'u':
-			case 'U': {
+			case '-': {
 				pair.zetaIndex = nextIndex(pair.zetaIndex, ZETA_VALUES);
 				const float nD = ZETA_VALUES.at(pair.zetaIndex);
 				pair.spring->setDampingRatio(nD);
@@ -314,8 +313,7 @@ void Scene3::keyPress(unsigned char key, const physx::PxTransform& camera) {
 				rebuildChain(cs);
 				break;
 
-			case 'c':
-			case 'C':
+			case '*':
 				cs.kIndex = nextIndex(cs.kIndex, CHAIN_K_VALUES);
 				cs.config.k = CHAIN_K_VALUES.at(cs.kIndex);
 				cs.chain->setK(cs.config.k);
@@ -379,8 +377,7 @@ void Scene3::keyPress(unsigned char key, const physx::PxTransform& camera) {
 			resetSetup();
 			break;
 
-		case 'y':
-		case 'Y':
+		case '.':
 			resetPair();
 			break;
 
@@ -526,8 +523,8 @@ void Scene3::updateDisplayText() {
 		const SpringPair& pair = pairs.at(0);
 		const float z = pair.spring->getDampingRatio();
 		text += std::string("Par: ") + (pair.useBand ? "Goma" : "Muelle") + " [B] ";
-		text += " k = " + formatFloat(pair.spring->getK(), 1) + " [K]  z = " + formatFloat(z, 2) + " (" + dampingRegime(z) + ") [U] ";
-		text += " imp [O]  rst [Y]\n";
+		text += " k = " + formatFloat(pair.spring->getK(), 1) + " [K]  z = " + formatFloat(z, 2) + " (" + dampingRegime(z) + ") [-] ";
+		text += " imp [O]  rst [.]\n";
 	}
 
 	if (!chains.empty() && chains.at(0).chain) {
@@ -535,7 +532,7 @@ void Scene3::updateDisplayText() {
 		const SpringChain& ch = *cs.chain;
 		const float z = ch.getDampingRatio();
 		text += std::string("Cadena: ") + (ch.isUsingBand() ? "Goma" : "Muelle") + " [G] ";
-		text += " k = " + formatFloat(ch.getK(), 0) + " [C]  z por enlace = " + formatFloat(z, 2) + " (" + dampingRegime(z) + ") [P] ";
+		text += " k = " + formatFloat(ch.getK(), 0) + " [*]  z por enlace = " + formatFloat(z, 2) + " (" + dampingRegime(z) + ") [P] ";
 		text += " rst [L]\n";
 
 		text += "  sep = " + formatFloat(cs.config.spacing, 1) + " [R]  L0 = " + formatFloat(cs.config.restLength, 1) + " [Q] ";

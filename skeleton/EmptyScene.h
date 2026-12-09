@@ -10,13 +10,13 @@ public:
 
 	void init() override {
 		// Ejemplo: Creación de una esfera usando las utilidades de render existentes
-		physx::PxShape* shape = CreateShape(physx::PxSphereGeometry(2.0f));
-		m_transforms.push_back(physx::PxTransform(physx::PxVec3(0.0f, 10.0f, 0.0f)));
+		//physx::PxShape* shape = CreateShape(physx::PxSphereGeometry(2.0f));
+		//m_transforms.push_back(physx::PxTransform(physx::PxVec3(0.0f, 10.0f, 0.0f)));
 
 		// Se registra el RenderItem exactamente como en la plantilla original
-		m_renderItems.push_back(new RenderItem(shape, &m_transforms.back(), Vector4(1.0f, 0.0f, 0.0f, 1.0f)));
+		//m_renderItems.push_back(new RenderItem(shape, &m_transforms.back(), Vector4(1.0f, 0.0f, 0.0f, 1.0f)));
 
-		shape->release();
+		//shape->release();
 	}
 
 	void update(double dt) override {
@@ -26,11 +26,12 @@ public:
 	}
 
 	void keyPress(unsigned char key, const physx::PxTransform& camera) override {
+		PX_UNUSED(key);
 		PX_UNUSED(camera);
 
-		if (key == 'r' || key == 'R') {
-			m_transforms.back().p = physx::PxVec3(0.0f, 10.0f, 0.0f); // Reset
-		}
+		//if (key == 'r' || key == 'R') {
+		//	m_transforms.back().p = physx::PxVec3(0.0f, 10.0f, 0.0f); // Reset
+		//}
 	}
 
 private:

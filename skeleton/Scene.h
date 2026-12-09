@@ -38,15 +38,16 @@ public:
 	// Devuelve el nombre identificador de la escena.
 	[[nodiscard]] const std::string& getName() const { return m_name; }
 
+	// Marca el texto en pantalla para que se vuelva a montar en el próximo updateFrame().
+	// Cada escena lo llama donde cambia algo de lo que muestra. Es público para que otros módulos que escriben
+	// en display_text (la Práctica 5) puedan devolverle el texto a la escena al terminar
+	void markTextDirty() noexcept;
+
 protected:
 	// Nombre de la escena (útil para identificarla en menús o logs).
 	std::string m_name;
 	std::vector<RenderItem*> m_renderItems;
 	std::deque<physx::PxTransform> m_transforms;
-
-	// Marca el texto en pantalla para que se vuelva a montar en el próximo updateFrame().
-	// Cada escena lo llama donde cambia algo de lo que muestra.
-	void markTextDirty() noexcept { m_textDirty = true; }
 
 	// Monta el texto en pantalla de la escena. Solo lo llama updateFrame() cuando el texto está marcado.
 	virtual void updateDisplayText() {}

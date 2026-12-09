@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <string>
 #include <functional>
+#include <vector>
 
 // Gestor global de escenas (singleton).
 // Permite registrar fábricas de escenas por nombre, solicitar cambios de
@@ -21,6 +22,9 @@ public:
 	// T debe derivar de Scene y exponer un constructor T(const std::string&).
 	template <typename T>
 	void registerScene(const std::string& name) {
+		if (m_factories.find(name) == m_factories.end()) {
+			m_sceneOrder.push_back(name);
+		}
 		m_factories[name] = [name]() { return std::make_unique<T>(name); };
 	}
 
@@ -28,6 +32,10 @@ public:
 	// durante la próxima llamada a update() para evitar modificar la escena
 	// actual mientras se itera sobre ella.
 	void changeScene(const std::string& name);
+
+	// Cambia a la escena que está offset posiciones más adelante (o atrás, si es negativo) en el orden
+	// de registro. Al pasar de la última vuelve a la primera, y al revés
+	void changeSceneRelative(int offset);
 
 	// Actualiza la escena actual (y aplica cambios pendientes antes de ello).
 	// dt es el tiempo en segundos desde la última actualización.
@@ -49,8 +57,11 @@ private:
 
 	// Map de fábricas que crean instancias de Scene identificadas por nombre.
 	std::unordered_map<std::string, std::function<std::unique_ptr<Scene>()>> m_factories;
-	// Escena actualmente activa.
+	// Nombres de las escenas en el orden en que se registraron.
+	std::vector<std::string> m_sceneOrder;
+	// Escena actualmente activa y su nombre.
 	std::unique_ptr<Scene> m_currentScene{ nullptr };
+	std::string m_currentSceneName;
 	// Nombre de la escena pendiente de cargar y flag para indicar cambio.
 	std::string m_pendingSceneName;
 	bool m_hasPendingChange{ false };
